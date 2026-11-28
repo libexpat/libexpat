@@ -429,6 +429,7 @@ typedef struct open_internal_entity {
   ENTITY *entity;
   int startTagLevel;
   bool betweenDecl; /* WFC: PE Between Declarations */
+  bool inCdataSection;
   enum EntityType type;
 } OPEN_INTERNAL_ENTITY;
 
@@ -1234,8 +1235,8 @@ callProcessor(XML_Parser parser, const char *start, const char *end,
               const char **endPtr) {
   const size_t have_now = EXPAT_SAFE_PTR_DIFF(end, start);
 
-  if (parser->m_reparseDeferralEnabled
-      && ! parser->m_parsingStatus.finalBuffer) {
+  if (parser->m_reparseDeferralEnabled && ! parser->m_parsingStatus.finalBuffer
+      && parser->m_openInternalEntities == NULL) {
     // Heuristic: don't try to parse a partial token again until the amount of
     // available data has increased significantly.
     const size_t had_before = parser->m_partialTokenBytesBefore;
@@ -4201,12 +4202,34 @@ doContent(XML_Parser parser, int startTagLevel, const ENCODING *enc,
         /* END disabled code */
       } else if (parser->m_defaultHandler)
         reportDefault(parser, enc, s, next);
+      switch (parser->m_parsingStatus.parsing) {
+      case XML_SUSPENDED:
+        *eventPP = next;
+        *nextPtr = next;
+        if (enc == parser->m_encoding)
+          parser->m_processor = cdataSectionProcessor;
+        else
+          parser->m_openInternalEntities->inCdataSection = true;
+        return XML_ERROR_NONE;
+      case XML_FINISHED:
+        *eventPP = next;
+        return XML_ERROR_ABORTED;
+      case XML_PARSING:
+        if (parser->m_reenter) {
+          return XML_ERROR_UNEXPECTED_STATE; // LCOV_EXCL_LINE
+        }
+        EXPAT_FALLTHROUGH;
+      default:;
+      }
       result
           = doCdataSection(parser, enc, &next, end, nextPtr, haveMore, account);
       if (result != XML_ERROR_NONE)
         return result;
       else if (! next) {
-        parser->m_processor = cdataSectionProcessor;
+        if (enc == parser->m_encoding)
+          parser->m_processor = cdataSectionProcessor;
+        else
+          parser->m_openInternalEntities->inCdataSection = true;
         return result;
       }
     } break;
@@ -5057,9 +5080,13 @@ cdataSectionProcessor(XML_Parser parser, const char *start, const char *end,
   if (start) {
     if (parser->m_parentParser) { /* we are parsing an external entity */
       parser->m_processor = externalEntityContentProcessor;
+      if (parser->m_parsingStatus.parsing == XML_SUSPENDED)
+        return XML_ERROR_NONE;
       return externalEntityContentProcessor(parser, start, end, endPtr);
     } else {
       parser->m_processor = contentProcessor;
+      if (parser->m_parsingStatus.parsing == XML_SUSPENDED)
+        return XML_ERROR_NONE;
       return contentProcessor(parser, start, end, endPtr);
     }
   }
@@ -5117,8 +5144,9 @@ doCdataSection(XML_Parser parser, const ENCODING *enc, const char **startPtr,
       *nextPtr = next;
       if (parser->m_parsingStatus.parsing == XML_FINISHED)
         return XML_ERROR_ABORTED;
-      else
-        return XML_ERROR_NONE;
+      if (parser->m_parsingStatus.parsing == XML_SUSPENDED)
+        *eventPP = next;
+      return XML_ERROR_NONE;
     case XML_TOK_DATA_NEWLINE:
       if (parser->m_characterDataHandler) {
         XML_Char c = 0xA;
@@ -7405,6 +7433,7 @@ processEntity(XML_Parser parser, ENTITY *entity, bool betweenDecl,
   openEntity->type = type;
   openEntity->startTagLevel = parser->m_tagLevel;
   openEntity->betweenDecl = betweenDecl;
+  openEntity->inCdataSection = false;
   openEntity->internalEventPtr = NULL;
   openEntity->internalEventEndPtr = NULL;
 
@@ -7446,16 +7475,37 @@ internalEntityProcessor(XML_Parser parser, const char *s, const char *end,
                         tok, next, &next, XML_FALSE, XML_FALSE,
                         XML_ACCOUNT_ENTITY_EXPANSION);
     } else {
-      result = doContent(parser, openEntity->startTagLevel,
-                         parser->m_internalEncoding, textStart, textEnd, &next,
-                         XML_FALSE, XML_ACCOUNT_ENTITY_EXPANSION);
+      if (openEntity->inCdataSection) {
+        const char *cdataEnd = textStart;
+        result = doCdataSection(parser, parser->m_internalEncoding, &cdataEnd,
+                                textEnd, &next, XML_FALSE,
+                                XML_ACCOUNT_ENTITY_EXPANSION);
+        if (result != XML_ERROR_NONE)
+          return result;
+        else if (! cdataEnd) {
+          entity->processed
+              = EXPAT_SAFE_PTR_DIFF(next, (const char *)entity->textPtr);
+          return XML_ERROR_NONE;
+        }
+        openEntity->inCdataSection = false;
+        textStart = cdataEnd;
+        next = textStart;
+      }
+      /* m_endCdataSectionHandler above may have suspended the parser */
+      if (parser->m_parsingStatus.parsing != XML_SUSPENDED) {
+        result = doContent(parser, openEntity->startTagLevel,
+                           parser->m_internalEncoding, textStart, textEnd,
+                           &next, XML_FALSE, XML_ACCOUNT_ENTITY_EXPANSION);
+      } else {
+        result = XML_ERROR_NONE;
+      }
     }
 
     if (result != XML_ERROR_NONE)
       return result;
     // Check if entity is complete, if not, mark down how much of it is
     // processed
-    if (textEnd != next
+    if ((textEnd != next || openEntity->inCdataSection)
         && (parser->m_parsingStatus.parsing == XML_SUSPENDED
             || (parser->m_parsingStatus.parsing == XML_PARSING
                 && parser->m_reenter))) {

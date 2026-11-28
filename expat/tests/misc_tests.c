@@ -1530,6 +1530,359 @@ START_TEST(test_misc_xml_declaration_handler_suspension) {
 }
 END_TEST
 
+struct CdataSuspendState {
+  XML_Parser parser;
+  CharData log;
+  bool suspendStartElement;
+  bool suspendEndElement;
+  bool suspendStartCdata;
+  bool suspendCharData;
+  bool suspendEndCdata;
+  bool suspendDefault;
+  bool abortStartCdata;
+  int handlerAfterStopCount;
+  bool stopped;
+};
+
+static void
+appendAsciiToLog(CharData *log, const char *ascii) {
+  for (; *ascii != '\0'; ascii++) {
+    const XML_Char ch = (XML_Char)*ascii;
+    CharData_AppendXMLChars(log, &ch, 1);
+  }
+}
+
+static void XMLCALL
+cdataSuspendStartElement(void *userData, const XML_Char *name,
+                         const XML_Char **atts) {
+  UNUSED_P(atts);
+  struct CdataSuspendState *const st = (struct CdataSuspendState *)userData;
+  if (st->stopped) {
+    st->handlerAfterStopCount++;
+    return;
+  }
+  appendAsciiToLog(&st->log, "<");
+  CharData_AppendXMLChars(&st->log, name, (int)xcslen(name));
+  appendAsciiToLog(&st->log, ">");
+  if (st->suspendStartElement) {
+    st->stopped = true;
+    assert_true(XML_StopParser(st->parser, XML_TRUE) == XML_STATUS_OK);
+  }
+}
+
+static void XMLCALL
+cdataSuspendEndElement(void *userData, const XML_Char *name) {
+  struct CdataSuspendState *const st = (struct CdataSuspendState *)userData;
+  if (st->stopped) {
+    st->handlerAfterStopCount++;
+    return;
+  }
+  appendAsciiToLog(&st->log, "</");
+  CharData_AppendXMLChars(&st->log, name, (int)xcslen(name));
+  appendAsciiToLog(&st->log, ">");
+  if (st->suspendEndElement) {
+    st->stopped = true;
+    assert_true(XML_StopParser(st->parser, XML_TRUE) == XML_STATUS_OK);
+  }
+}
+
+static void XMLCALL
+cdataSuspendStartCdata(void *userData) {
+  struct CdataSuspendState *const st = (struct CdataSuspendState *)userData;
+  if (st->stopped) {
+    st->handlerAfterStopCount++;
+    return;
+  }
+  appendAsciiToLog(&st->log, "[");
+  if (st->abortStartCdata) {
+    st->stopped = true;
+    assert_true(XML_StopParser(st->parser, XML_FALSE) == XML_STATUS_OK);
+  } else if (st->suspendStartCdata) {
+    st->stopped = true;
+    assert_true(XML_StopParser(st->parser, XML_TRUE) == XML_STATUS_OK);
+  }
+}
+
+static void XMLCALL
+cdataSuspendCharData(void *userData, const XML_Char *s, int len) {
+  struct CdataSuspendState *const st = (struct CdataSuspendState *)userData;
+  if (st->stopped) {
+    st->handlerAfterStopCount++;
+    return;
+  }
+  CharData_AppendXMLChars(&st->log, s, len);
+  if (st->suspendCharData) {
+    st->stopped = true;
+    assert_true(XML_StopParser(st->parser, XML_TRUE) == XML_STATUS_OK);
+  }
+}
+
+static void XMLCALL
+cdataSuspendEndCdata(void *userData) {
+  struct CdataSuspendState *const st = (struct CdataSuspendState *)userData;
+  if (st->stopped) {
+    st->handlerAfterStopCount++;
+    return;
+  }
+  appendAsciiToLog(&st->log, "]");
+  if (st->suspendEndCdata) {
+    st->stopped = true;
+    assert_true(XML_StopParser(st->parser, XML_TRUE) == XML_STATUS_OK);
+  }
+}
+
+static void XMLCALL
+cdataSuspendDefault(void *userData, const XML_Char *s, int len) {
+  struct CdataSuspendState *const st = (struct CdataSuspendState *)userData;
+  if (st->stopped) {
+    st->handlerAfterStopCount++;
+    return;
+  }
+  CharData_AppendXMLChars(&st->log, s, len);
+  if (st->suspendDefault) {
+    st->stopped = true;
+    assert_true(XML_StopParser(st->parser, XML_TRUE) == XML_STATUS_OK);
+  }
+}
+
+struct CdataSuspendOptions {
+  bool useDefaultHandler;
+  bool externalSubparser;
+  bool suspStartElem;
+  bool suspEndElem;
+  bool suspStartCdata;
+  bool suspCharData;
+  bool suspEndCdata;
+  bool suspDefault;
+  bool abortStartCdata;
+};
+
+static enum XML_Error
+runCdataSuspendDoc(const char *doc, const struct CdataSuspendOptions *opts,
+                   CharData *outLog, unsigned long long *outDirect,
+                   unsigned long long *outIndirect) {
+  XML_Memory_Handling_Suite memsuite
+      = {tracking_malloc, tracking_realloc, tracking_free};
+  struct CdataSuspendState st;
+  memset(&st, 0, sizeof(st));
+  CharData_Init(&st.log);
+  st.suspendStartElement = opts->suspStartElem;
+  st.suspendEndElement = opts->suspEndElem;
+  st.suspendStartCdata = opts->suspStartCdata;
+  st.suspendCharData = opts->suspCharData;
+  st.suspendEndCdata = opts->suspEndCdata;
+  st.suspendDefault = opts->suspDefault;
+  st.abortStartCdata = opts->abortStartCdata;
+
+  XML_Parser rootParser = XML_ParserCreate_MM(NULL, &memsuite, NULL);
+  assert_true(rootParser != NULL);
+  const XML_Char context[] = {'\0'};
+  XML_Parser parser
+      = opts->externalSubparser
+            ? XML_ExternalEntityParserCreate(rootParser, context, NULL)
+            : rootParser;
+  assert_true(parser != NULL);
+  st.parser = parser;
+  XML_SetUserData(parser, &st);
+  if (opts->useDefaultHandler) {
+    XML_SetDefaultHandlerExpand(parser, cdataSuspendDefault);
+  } else {
+    XML_SetElementHandler(parser, cdataSuspendStartElement,
+                          cdataSuspendEndElement);
+    XML_SetCdataSectionHandler(parser, cdataSuspendStartCdata,
+                               cdataSuspendEndCdata);
+    XML_SetCharacterDataHandler(parser, cdataSuspendCharData);
+  }
+
+  enum XML_Status status = XML_Parse(parser, doc, (int)strlen(doc), XML_TRUE);
+  while (status == XML_STATUS_SUSPENDED) {
+    if (st.handlerAfterStopCount != 0)
+      break;
+    st.stopped = false;
+    status = XML_ResumeParser(parser);
+  }
+
+  const enum XML_Error err
+      = (status == XML_STATUS_OK) ? XML_ERROR_NONE : XML_GetErrorCode(parser);
+#if XML_GE == 1
+  if (outDirect != NULL)
+    *outDirect = testingAccountingGetCountBytesDirect(rootParser);
+  if (outIndirect != NULL)
+    *outIndirect = testingAccountingGetCountBytesIndirect(rootParser);
+#else
+  UNUSED_P(outDirect);
+  UNUSED_P(outIndirect);
+#endif
+  if (outLog != NULL) {
+    *outLog = st.log;
+  }
+  if (parser != rootParser)
+    XML_ParserFree(parser);
+  XML_ParserFree(rootParser);
+  assert_true(st.handlerAfterStopCount == 0);
+  return err;
+}
+
+START_TEST(test_misc_suspend_resume_cdata_section) {
+  if (g_chunkSize != 0)
+    return; // because the test uses suspension
+
+  const char *const doc = "<doc><![CDATA[a\nb]]><after/></doc>";
+  const XML_Char *const expected = XCS("<doc>[a\nb]<after></after></doc>");
+  CharData log;
+
+  const struct CdataSuspendOptions allCdata
+      = {.suspStartCdata = true, .suspCharData = true, .suspEndCdata = true};
+  assert_true(runCdataSuspendDoc(doc, &allCdata, &log, NULL, NULL)
+              == XML_ERROR_NONE);
+  CharData_CheckXMLChars(&log, expected);
+
+  const struct CdataSuspendOptions openCloseCdata
+      = {.suspStartCdata = true, .suspEndCdata = true};
+  assert_true(runCdataSuspendDoc(doc, &openCloseCdata, &log, NULL, NULL)
+              == XML_ERROR_NONE);
+  CharData_CheckXMLChars(&log, expected);
+
+  const struct CdataSuspendOptions extSubparserCdata = {
+      .externalSubparser = true,
+      .suspStartCdata = true,
+      .suspCharData = true,
+      .suspEndCdata = true,
+  };
+  assert_true(runCdataSuspendDoc(doc, &extSubparserCdata, &log, NULL, NULL)
+              == XML_ERROR_NONE);
+  CharData_CheckXMLChars(&log, expected);
+
+  const struct CdataSuspendOptions abortOpen = {.abortStartCdata = true};
+  assert_true(runCdataSuspendDoc(doc, &abortOpen, &log, NULL, NULL)
+              == XML_ERROR_ABORTED);
+  CharData_CheckXMLChars(&log, XCS("<doc>["));
+}
+END_TEST
+
+START_TEST(test_misc_suspend_resume_internal_entity_cdata_issue_1419) {
+  if (g_chunkSize != 0)
+    return; // because the test uses suspension
+
+  const char *const validDoc
+      = "<!DOCTYPE d [\n"
+        "  <!ENTITY inner '<![CDATA[x\ny<lit/>]]>tail'>\n"
+        "  <!ENTITY endonly '<![CDATA[end]]>'>\n"
+        "  <!ENTITY outer '<w>&inner;<z></z></w>'>\n"
+        "]>\n"
+        "<d>&outer;&inner;&endonly;<e2></e2></d>";
+  const XML_Char *const expectedValid = XCS(
+      "<d><w>[x\ny<lit/>]tail<z></z></w>[x\ny<lit/>]tail[end]<e2></e2></d>");
+
+  const struct CdataSuspendOptions noSusp = {0};
+  CharData baseLog;
+  unsigned long long baseDirect = 0;
+  unsigned long long baseIndirect = 0;
+  assert_true(runCdataSuspendDoc(validDoc, &noSusp, &baseLog, &baseDirect,
+                                 &baseIndirect)
+              == XML_ERROR_NONE);
+  CharData_CheckXMLChars(&baseLog, expectedValid);
+
+  for (int mask = 1; mask < 32; mask++) {
+    const struct CdataSuspendOptions stepOpts = {
+        .suspStartElem = (mask & 1) != 0,
+        .suspEndElem = (mask & 2) != 0,
+        .suspStartCdata = (mask & 4) != 0,
+        .suspCharData = (mask & 8) != 0,
+        .suspEndCdata = (mask & 16) != 0,
+    };
+    CharData stepLog;
+    unsigned long long stepDirect = 0;
+    unsigned long long stepIndirect = 0;
+    const enum XML_Error err = runCdataSuspendDoc(validDoc, &stepOpts, &stepLog,
+                                                  &stepDirect, &stepIndirect);
+    assert_true(err == XML_ERROR_NONE);
+    CharData_CheckXMLChars(&stepLog, expectedValid);
+#if XML_GE == 1
+    assert_true(stepDirect == baseDirect);
+    assert_true(stepIndirect == baseIndirect);
+#endif
+  }
+
+  const struct CdataSuspendOptions defBaseOpts = {.useDefaultHandler = true};
+  const struct CdataSuspendOptions defStepOpts
+      = {.useDefaultHandler = true, .suspDefault = true};
+  CharData defBaseLog;
+  CharData defStepLog;
+  assert_true(
+      runCdataSuspendDoc(validDoc, &defBaseOpts, &defBaseLog, NULL, NULL)
+      == XML_ERROR_NONE);
+  assert_true(
+      runCdataSuspendDoc(validDoc, &defStepOpts, &defStepLog, NULL, NULL)
+      == XML_ERROR_NONE);
+  assert_true(defBaseLog.count == defStepLog.count);
+  assert_true(memcmp(defBaseLog.data, defStepLog.data,
+                     (size_t)defBaseLog.count * sizeof(XML_Char))
+              == 0);
+
+  /* Non-final chunk with reparse deferral while resuming inside &e; */
+  {
+    const char *const chunk1
+        = "<!DOCTYPE d [<!ENTITY e '<![CDATA[x\ny]]>'>]><d>&e;<after";
+    const char *const chunk2 = "></after></d>";
+    struct CdataSuspendState st;
+    memset(&st, 0, sizeof(st));
+    CharData_Init(&st.log);
+    st.suspendStartCdata = true;
+    st.suspendCharData = true;
+    st.suspendEndCdata = true;
+
+    XML_Parser parser = XML_ParserCreate(NULL);
+    assert_true(parser != NULL);
+    st.parser = parser;
+    assert_true(XML_SetReparseDeferralEnabled(parser, XML_TRUE) == XML_TRUE);
+    XML_SetUserData(parser, &st);
+    XML_SetElementHandler(parser, cdataSuspendStartElement,
+                          cdataSuspendEndElement);
+    XML_SetCdataSectionHandler(parser, cdataSuspendStartCdata,
+                               cdataSuspendEndCdata);
+    XML_SetCharacterDataHandler(parser, cdataSuspendCharData);
+
+    enum XML_Status status
+        = XML_Parse(parser, chunk1, (int)strlen(chunk1), XML_FALSE);
+    while (status == XML_STATUS_SUSPENDED) {
+      st.stopped = false;
+      status = XML_ResumeParser(parser);
+    }
+    assert_true(status == XML_STATUS_OK);
+    CharData_CheckXMLChars(&st.log, XCS("<d>[x\ny]"));
+
+    status = XML_Parse(parser, chunk2, (int)strlen(chunk2), XML_TRUE);
+    while (status == XML_STATUS_SUSPENDED) {
+      st.stopped = false;
+      status = XML_ResumeParser(parser);
+    }
+    assert_true(status == XML_STATUS_OK);
+    CharData_CheckXMLChars(&st.log, XCS("<d>[x\ny]<after></after></d>"));
+    XML_ParserFree(parser);
+    assert_true(st.handlerAfterStopCount == 0);
+  }
+
+  const char *const unclosedDocs[] = {
+      "<!DOCTYPE d [<!ENTITY e '<![CDATA[x'>]><d>&e;<e2/>]]></d>",
+      "<!DOCTYPE d [<!ENTITY e '<![CDATA['>]><d>&e;<e2/>]]></d>",
+  };
+  const struct CdataSuspendOptions suspOpen = {.suspStartCdata = true};
+  const struct CdataSuspendOptions suspBody = {.suspCharData = true};
+  for (size_t i = 0; i < sizeof(unclosedDocs) / sizeof(unclosedDocs[0]); i++) {
+    assert_true(runCdataSuspendDoc(unclosedDocs[i], &noSusp, NULL, NULL, NULL)
+                == XML_ERROR_UNCLOSED_CDATA_SECTION);
+    assert_true(runCdataSuspendDoc(unclosedDocs[i], &suspOpen, NULL, NULL, NULL)
+                == XML_ERROR_UNCLOSED_CDATA_SECTION);
+    assert_true(runCdataSuspendDoc(unclosedDocs[i], &suspBody, NULL, NULL, NULL)
+                == XML_ERROR_UNCLOSED_CDATA_SECTION);
+    assert_true(
+        runCdataSuspendDoc(unclosedDocs[i], &defStepOpts, NULL, NULL, NULL)
+        == XML_ERROR_UNCLOSED_CDATA_SECTION);
+  }
+}
+END_TEST
+
 void
 make_miscellaneous_test_case(Suite *s) {
   TCase *tc_misc = tcase_create("miscellaneous tests");
@@ -1582,4 +1935,7 @@ make_miscellaneous_test_case(Suite *s) {
   tcase_add_test(tc_misc, test_misc_getinputcontext_from_handlers_only);
   tcase_add_test(tc_misc, test_misc_no_proven_strict_aliasing);
   tcase_add_test(tc_misc, test_misc_xml_declaration_handler_suspension);
+  tcase_add_test(tc_misc, test_misc_suspend_resume_cdata_section);
+  tcase_add_test__if_xml_ge(
+      tc_misc, test_misc_suspend_resume_internal_entity_cdata_issue_1419);
 }
