@@ -46,7 +46,7 @@
 /* Extract entropy from /dev/urandom */
 bool
 writeRandomBytes_dev_urandom(void *target, size_t count) {
-  int success = false; /* full count bytes written? */
+  bool success = false; /* full count bytes written? */
   size_t bytesWrittenTotal = 0;
 
   const int fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
