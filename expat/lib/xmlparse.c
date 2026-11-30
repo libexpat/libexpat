@@ -2293,12 +2293,12 @@ xmlSetHashSalt(XML_Parser parser, unsigned long hash_salt) {
 
   const bool usableSalt = (hash_salt != 0); // to remain backwards compatible
 
-  rootParser->m_hash_secret_salt_128.k[0] = 0;
-  rootParser->m_hash_secret_salt_128.k[1] = hash_salt;
-
   rootParser->m_hash_secret_salt_set = (usableSalt ? XML_TRUE : XML_FALSE);
 
   if (usableSalt) {
+    rootParser->m_hash_secret_salt_128.k[0] = 0;
+    rootParser->m_hash_secret_salt_128.k[1] = hash_salt;
+
     if (sizeof(unsigned long) == 4)
       ENTROPY_DEBUG("explicit(4)", rootParser->m_hash_secret_salt_128);
     else
