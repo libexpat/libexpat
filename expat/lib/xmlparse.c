@@ -4205,7 +4205,7 @@ doContent(XML_Parser parser, int startTagLevel, const ENCODING *enc,
           = doCdataSection(parser, enc, &next, end, nextPtr, haveMore, account);
       if (result != XML_ERROR_NONE)
         return result;
-      else if (! next) {
+      if (! next) {
         parser->m_processor = cdataSectionProcessor;
         return result;
       }
