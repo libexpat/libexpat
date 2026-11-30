@@ -4206,7 +4206,13 @@ doContent(XML_Parser parser, int startTagLevel, const ENCODING *enc,
       if (result != XML_ERROR_NONE)
         return result;
       if (! next) {
-        parser->m_processor = cdataSectionProcessor;
+        OPEN_INTERNAL_ENTITY *const openEntity = parser->m_openInternalEntities;
+        if (openEntity) {
+          openEntity->entity->insideCdata = true;
+          parser->m_processor = internalEntityProcessor;
+        } else {
+          parser->m_processor = cdataSectionProcessor;
+        }
         return result;
       }
     } break;
@@ -7446,9 +7452,19 @@ internalEntityProcessor(XML_Parser parser, const char *s, const char *end,
                         tok, next, &next, XML_FALSE, XML_FALSE,
                         XML_ACCOUNT_ENTITY_EXPANSION);
     } else {
-      result = doContent(parser, openEntity->startTagLevel,
-                         parser->m_internalEncoding, textStart, textEnd, &next,
-                         XML_FALSE, XML_ACCOUNT_ENTITY_EXPANSION);
+      if (entity->insideCdata) {
+        const char *start = textStart;
+        result = doCdataSection(parser, parser->m_internalEncoding, &start,
+                                textEnd, &next, XML_FALSE,
+                                XML_ACCOUNT_ENTITY_EXPANSION);
+        if (start) { // i.e. CDATA end reached
+          entity->insideCdata = false;
+          triggerReenter(parser);
+        }
+      } else
+        result = doContent(parser, openEntity->startTagLevel,
+                           parser->m_internalEncoding, textStart, textEnd,
+                           &next, XML_FALSE, XML_ACCOUNT_ENTITY_EXPANSION);
     }
 
     if (result != XML_ERROR_NONE)
@@ -7458,7 +7474,7 @@ internalEntityProcessor(XML_Parser parser, const char *s, const char *end,
 
     // Check if entity is complete, if not, mark down how much of it is
     // processed
-    if (textEnd != next
+    if ((textEnd != next || entity->insideCdata)
         && (parser->m_parsingStatus.parsing == XML_SUSPENDED
             || (parser->m_parsingStatus.parsing == XML_PARSING
                 && parser->m_reenter))) {
