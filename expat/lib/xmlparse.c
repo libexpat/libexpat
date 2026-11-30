@@ -7453,6 +7453,9 @@ internalEntityProcessor(XML_Parser parser, const char *s, const char *end,
 
     if (result != XML_ERROR_NONE)
       return result;
+
+    assert(next != NULL);
+
     // Check if entity is complete, if not, mark down how much of it is
     // processed
     if (textEnd != next
