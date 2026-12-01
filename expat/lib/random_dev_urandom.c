@@ -46,7 +46,7 @@
 /* Extract entropy from /dev/urandom */
 bool
 writeRandomBytes_dev_urandom(void *target, size_t count) {
-  int success = false; /* full count bytes written? */
+  bool success = false; /* full count bytes written? */
   size_t bytesWrittenTotal = 0;
 
   const int fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
@@ -54,20 +54,21 @@ writeRandomBytes_dev_urandom(void *target, size_t count) {
     return false;
   }
 
+  ssize_t bytesWrittenMore;
   do {
     void *const currentTarget = (char *)target + bytesWrittenTotal;
     const size_t bytesToWrite = count - bytesWrittenTotal;
 
     errno = 0;
 
-    const ssize_t bytesWrittenMore = read(fd, currentTarget, bytesToWrite);
+    bytesWrittenMore = read(fd, currentTarget, bytesToWrite);
 
     if (bytesWrittenMore > 0) {
       bytesWrittenTotal += bytesWrittenMore;
       if (bytesWrittenTotal >= count)
         success = true;
     }
-  } while (! success && (errno == EINTR));
+  } while (! success && (bytesWrittenMore > 0 || errno == EINTR));
 
   close(fd);
   return success;
