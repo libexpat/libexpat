@@ -4091,7 +4091,7 @@ doContent(XML_Parser parser, int startTagLevel, const ENCODING *enc,
       }
       break;
     case XML_TOK_END_TAG:
-      if (parser->m_tagLevel == startTagLevel)
+      if (parser->m_tagLevel <= startTagLevel)
         return XML_ERROR_ASYNC_ENTITY;
       else {
         size_t len;
