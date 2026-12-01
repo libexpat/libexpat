@@ -48,7 +48,7 @@ jobs:
       matrix:
         xml_parser_commit:
           - "7096c4e45a62a23837382cf822d8c2dab780a3a1"  # ==2.47 without AI
-          - "16fff0b90acbfb788f4c16ddc7c594ece91b5089"  # ==2.59    with AI
+          - "a6c56bc09aeb319fced601564d6790ee655c325b"  # ==2.61    with AI
     runs-on: ubuntu-24.04
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
