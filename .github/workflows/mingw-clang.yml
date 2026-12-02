@@ -43,7 +43,7 @@ permissions:
 jobs:
   mingw_clang:
     name: Compile and test with Clang-based MinGW (${{ matrix.mingw_arch }}, ${{ matrix.name }})
-    timeout-minutes: 15
+    timeout-minutes: ${{ matrix.timeout_minutes }}
     strategy:
       fail-fast: false
       matrix:
@@ -53,16 +53,19 @@ jobs:
             mingw_arch: i686
             wine_arch: win32
             wine_packages: wine32:i386 wine32-preloader:i386
+            timeout_minutes: 15
           - name: wchar_t
             cmake_args: -DEXPAT_CHAR_TYPE=wchar_t
             mingw_arch: x86_64
             wine_arch: win64
             wine_package: wine64 wine64-preloader
+            timeout_minutes: 25
           - name: wchar_t
             cmake_args: -DEXPAT_CHAR_TYPE=wchar_t -DEXPAT_DTD=OFF -DEXPAT_GE=OFF
             mingw_arch: x86_64
             wine_arch: win64
             wine_package: wine64 wine64-preloader
+            timeout_minutes: 15
     runs-on: ubuntu-26.04
     container:
       # We use Debian trixie here because combination "Clang MinGW ASan Wine"
@@ -154,7 +157,7 @@ jobs:
         set -x
         make -C build -j$(nproc) VERBOSE=1
 
-    - name: Run unit tests (takes about 3 minutes)
+    - name: Run unit tests (takes about 3 to 15 minutes)
       env:
         retry: retry --times 5 --  # mitigate Wine crashing randomly in CI
         mingw_arch: ${{ matrix.mingw_arch }}
