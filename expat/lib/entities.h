@@ -54,6 +54,7 @@ typedef struct {
   /* An entity can be open while being already completely processed (!hasMore).
     The reason is the delayed closing of entities until their inner
     entities are processed and closed */
+  bool insideCdata;
   bool is_param;
   bool is_internal; /* true if declared in internal subset outside PE */
 #  if XML_GE == 1

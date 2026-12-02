@@ -1530,6 +1530,91 @@ START_TEST(test_misc_xml_declaration_handler_suspension) {
 }
 END_TEST
 
+START_TEST(test_misc_cdata_entity_suspend_wellformed) {
+  if (g_chunkSize != 0)
+    return; // because the test uses suspension
+
+  const char *const doc
+      = "<!DOCTYPE doc [\n"
+        "  <!ENTITY ge 'a<![CDATA[bZ]]>c<![CDATA[d]]>e<![CDATA[fZ]]>g'>\n"
+        "]>\n"
+        "<doc>&ge;</doc>\n";
+
+  XML_Parser parser = XML_ParserCreate(NULL);
+
+  CharData storage;
+  CharData_Init(&storage);
+  ParserPlusStorage parserPlusStorage = {parser, &storage};
+  XML_SetUserData(parser, &parserPlusStorage);
+
+  XML_SetCharacterDataHandler(parser, accumulate_char_data_and_suspend);
+
+  enum XML_Status status
+      = XML_Parse(parser, doc, strlen(doc), /*isFinal*/ XML_TRUE);
+  while (status == XML_STATUS_SUSPENDED) {
+    status = XML_ResumeParser(parser);
+  }
+
+  assert_true(status == XML_STATUS_OK);
+
+#if XML_GE == 1
+  const char *const expectedAscii = "abZcdefZg";
+#else
+  const char *const expectedAscii = "&ge;";
+#endif
+  XML_Char *const expected = xcsdup_str(expectedAscii);
+  assert_true(expected != NULL);
+
+  CharData_CheckXMLChars(&storage, expected);
+
+  free(expected);
+  XML_ParserFree(parser);
+}
+END_TEST
+
+// Idea for this test by Luis Arancibia
+START_TEST(test_misc_cdata_entity_suspend_malformed) {
+  if (g_chunkSize != 0)
+    return; // because the test uses suspension
+
+  const char *const doc = "<!DOCTYPE doc [\n"
+                          "  <!ENTITY ge 'a<![CDATA[bZ'>\n"
+                          "]>\n"
+                          "<doc>&ge;</doc>\n";
+
+  XML_Parser parser = XML_ParserCreate(NULL);
+
+  CharData storage;
+  CharData_Init(&storage);
+  ParserPlusStorage parserPlusStorage = {parser, &storage};
+  XML_SetUserData(parser, &parserPlusStorage);
+
+  XML_SetCharacterDataHandler(parser, accumulate_char_data_and_suspend);
+
+  enum XML_Status status
+      = XML_Parse(parser, doc, strlen(doc), /*isFinal*/ XML_TRUE);
+  while (status == XML_STATUS_SUSPENDED) {
+    status = XML_ResumeParser(parser);
+  }
+
+#if XML_GE == 1
+  assert_true(status == XML_STATUS_ERROR);
+  assert_true(XML_GetErrorCode(parser) == XML_ERROR_UNCLOSED_CDATA_SECTION);
+  const char *const expectedAscii = "abZ";
+#else
+  assert_true(status == XML_STATUS_OK);
+  const char *const expectedAscii = "&ge;";
+#endif
+  XML_Char *const expected = xcsdup_str(expectedAscii);
+  assert_true(expected != NULL);
+
+  CharData_CheckXMLChars(&storage, expected);
+
+  free(expected);
+  XML_ParserFree(parser);
+}
+END_TEST
+
 void
 make_miscellaneous_test_case(Suite *s) {
   TCase *tc_misc = tcase_create("miscellaneous tests");
@@ -1582,4 +1667,6 @@ make_miscellaneous_test_case(Suite *s) {
   tcase_add_test(tc_misc, test_misc_getinputcontext_from_handlers_only);
   tcase_add_test(tc_misc, test_misc_no_proven_strict_aliasing);
   tcase_add_test(tc_misc, test_misc_xml_declaration_handler_suspension);
+  tcase_add_test(tc_misc, test_misc_cdata_entity_suspend_wellformed);
+  tcase_add_test(tc_misc, test_misc_cdata_entity_suspend_malformed);
 }
