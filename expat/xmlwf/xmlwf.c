@@ -180,7 +180,7 @@ characterData(void *userData, const XML_Char *s, int len) {
 
 static void XMLCALL
 characterData64(void *userData, const XML_Char *s, size_t len) {
-  while (len > INT_MAX) {
+  while (len > INT_MAX && (SIZE_MAX / sizeof(XML_Char) > INT_MAX)) {
     characterData(userData, s, INT_MAX);
     s += INT_MAX;
     len -= INT_MAX;
