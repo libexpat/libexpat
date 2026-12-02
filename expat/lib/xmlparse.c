@@ -8169,7 +8169,8 @@ static void
 callDefaultHandler(XML_Parser parser, const XML_Char *s, size_t len) {
   assert(parser->m_defaultHandler != NULL);
   beforeHandler(parser);
-  while (parser->m_defaultHandler && len > INT_MAX) {
+  while (parser->m_defaultHandler && len > INT_MAX
+         && (SIZE_MAX / sizeof(XML_Char) > INT_MAX)) {
     parser->m_defaultHandler(parser->m_handlerArg, s, INT_MAX);
     s += INT_MAX;
     len -= INT_MAX;
@@ -8232,7 +8233,8 @@ static void
 reportCharacterData(XML_Parser parser, const XML_Char *s, size_t len) {
   assert(parser->m_characterDataHandler != NULL);
   beforeHandler(parser);
-  while (parser->m_characterDataHandler && len > INT_MAX) {
+  while (parser->m_characterDataHandler && len > INT_MAX
+         && (SIZE_MAX / sizeof(XML_Char) > INT_MAX)) {
     parser->m_characterDataHandler(parser->m_handlerArg, s, INT_MAX);
     s += INT_MAX;
     len -= INT_MAX;
