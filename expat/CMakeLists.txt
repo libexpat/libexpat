@@ -837,7 +837,7 @@ if(EXPAT_BUILD_FUZZERS)
         ${ProtobufMutator_PREFIX}
         PREFIX ${ProtobufMutator_PREFIX}
         GIT_REPOSITORY https://github.com/google/libprotobuf-mutator.git
-        GIT_TAG 57928f41ae52bb27666aa15b310130d086dac245  # v1.4-16-g57928f4
+        GIT_TAG dc4ced337a9fb4047e2dc727268fbac55ca82f73  # v1.5
         CMAKE_ARGS -DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE}
         CMAKE_CACHE_ARGS
             -DCMAKE_C_COMPILER:FILEPATH=${CMAKE_C_COMPILER}
