@@ -61,6 +61,7 @@ runtests_SOURCES = \
     props_tests.c \
     runtests.c \
     structdata.c \
+    timer.c \
     utfx.c \
     xcs_tests.c
 
@@ -87,6 +88,7 @@ EXTRA_DIST = \
     props_tests.h \
     README.md \
     structdata.h \
+    timer.h \
     udiffer.py \
     utfx.h \
     xcs_tests.h \

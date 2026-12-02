@@ -54,6 +54,7 @@
 
 #include "internal.h" /* for UNUSED_P only */
 #include "minicheck.h"
+#include "timer.h"
 
 Suite *
 suite_create(const char *name) {
@@ -171,22 +172,25 @@ set_subtest(char const *fmt, ...) {
 }
 
 static void
-handle_success(int verbosity) {
+handle_success(int verbosity, double startedAt) {
+  const double durationSeconds = getMonotonicTimeSeconds() - startedAt;
   if (verbosity >= CK_VERBOSE) {
-    printf("PASS: %s\n", _check_current_function);
+    printf("PASS: %s (%5.3fs)\n", _check_current_function, durationSeconds);
   }
 }
 
 static void
 handle_failure(SRunner *runner, int verbosity, const char *context,
-               const char *phase_info) {
+               const char *phase_info, double startedAt) {
   runner->nfailures++;
   if (verbosity != CK_SILENT) {
     if (strlen(_check_current_subtest) != 0) {
       phase_info = _check_current_subtest;
     }
-    printf("FAIL [%s]: %s (%s at %s:%d)\n", context, _check_current_function,
-           phase_info, _check_current_filename, _check_current_lineno);
+    const double durationSeconds = getMonotonicTimeSeconds() - startedAt;
+    printf("FAIL [%s]: %s (%s at %s:%d, %5.3fs)\n", context,
+           _check_current_function, phase_info, _check_current_filename,
+           _check_current_lineno, durationSeconds);
   }
 }
 
@@ -202,18 +206,20 @@ srunner_run_all(SRunner *runner, const char *context, int verbosity) {
     for (i = 0; i < tc->ntests; ++i) {
       runner->nchecks++;
       set_subtest("%s", "");
+      const volatile double startedAt = getMonotonicTimeSeconds();
 
       if (tc->setup != NULL) {
         /* setup */
         if (setjmp(env)) {
-          handle_failure(runner, verbosity, context, "during setup");
+          handle_failure(runner, verbosity, context, "during setup", startedAt);
           continue;
         }
         tc->setup();
       }
       /* test */
       if (setjmp(env)) {
-        handle_failure(runner, verbosity, context, "during actual test");
+        handle_failure(runner, verbosity, context, "during actual test",
+                       startedAt);
         continue;
       }
       (tc->tests[i])();
@@ -222,13 +228,14 @@ srunner_run_all(SRunner *runner, const char *context, int verbosity) {
       /* teardown */
       if (tc->teardown != NULL) {
         if (setjmp(env)) {
-          handle_failure(runner, verbosity, context, "during teardown");
+          handle_failure(runner, verbosity, context, "during teardown",
+                         startedAt);
           continue;
         }
         tc->teardown();
       }
 
-      handle_success(verbosity);
+      handle_success(verbosity, startedAt);
     }
     tc = tc->next_tcase;
   }
