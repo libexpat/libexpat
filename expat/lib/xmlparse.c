@@ -8383,47 +8383,45 @@ getAttributeId(XML_Parser parser, const ENCODING *enc, const char *start,
   memset(&tempId, 0, sizeof(ATTRIBUTE_ID));
   tempId.name = name;
 
-  if (true) {
-    if (! parser->m_ns)
-      ;
-    else if (name[0] == XML_T(ASCII_x) && name[1] == XML_T(ASCII_m)
-             && name[2] == XML_T(ASCII_l) && name[3] == XML_T(ASCII_n)
-             && name[4] == XML_T(ASCII_s)
-             && (name[5] == XML_T('\0') || name[5] == XML_T(ASCII_COLON))) {
-      if (name[5] == XML_T('\0'))
-        tempId.prefix = &dtd->defaultPrefix;
-      else {
-        tempId.prefix = (PREFIX *)lookup(parser, &dtd->prefixes, name + 6,
-                                         sizeof(PREFIX));
-        if (! tempId.prefix)
+  if (! parser->m_ns)
+    ;
+  else if (name[0] == XML_T(ASCII_x) && name[1] == XML_T(ASCII_m)
+           && name[2] == XML_T(ASCII_l) && name[3] == XML_T(ASCII_n)
+           && name[4] == XML_T(ASCII_s)
+           && (name[5] == XML_T('\0') || name[5] == XML_T(ASCII_COLON))) {
+    if (name[5] == XML_T('\0'))
+      tempId.prefix = &dtd->defaultPrefix;
+    else {
+      tempId.prefix
+          = (PREFIX *)lookup(parser, &dtd->prefixes, name + 6, sizeof(PREFIX));
+      if (! tempId.prefix)
+        return NULL;
+    }
+    tempId.xmlns = true;
+  } else {
+    size_t i;
+    for (i = 0; name[i]; i++) {
+      /* attributes without prefix are *not* in the default namespace */
+      if (name[i] == XML_T(ASCII_COLON)) {
+        if (! poolAppendChars(&dtd->pool, name, i)) {
+          poolDiscard(&dtd->pool);
           return NULL;
-      }
-      tempId.xmlns = true;
-    } else {
-      size_t i;
-      for (i = 0; name[i]; i++) {
-        /* attributes without prefix are *not* in the default namespace */
-        if (name[i] == XML_T(ASCII_COLON)) {
-          if (! poolAppendChars(&dtd->pool, name, i)) {
-            poolDiscard(&dtd->pool);
-            return NULL;
-          }
-          if (! poolAppendChar(&dtd->pool, XML_T('\0'))) {
-            poolDiscard(&dtd->pool);
-            return NULL;
-          }
-          tempId.prefix = (PREFIX *)lookup(
-              parser, &dtd->prefixes, poolStart(&dtd->pool), sizeof(PREFIX));
-          if (! tempId.prefix) {
-            poolDiscard(&dtd->pool);
-            return NULL;
-          }
-          if (tempId.prefix->name == poolStart(&dtd->pool)) // i.e. a new entry
-            poolFinish(&dtd->pool);
-          else
-            poolDiscard(&dtd->pool);
-          break;
         }
+        if (! poolAppendChar(&dtd->pool, XML_T('\0'))) {
+          poolDiscard(&dtd->pool);
+          return NULL;
+        }
+        tempId.prefix = (PREFIX *)lookup(parser, &dtd->prefixes,
+                                         poolStart(&dtd->pool), sizeof(PREFIX));
+        if (! tempId.prefix) {
+          poolDiscard(&dtd->pool);
+          return NULL;
+        }
+        if (tempId.prefix->name == poolStart(&dtd->pool)) // i.e. a new entry
+          poolFinish(&dtd->pool);
+        else
+          poolDiscard(&dtd->pool);
+        break;
       }
     }
   }
