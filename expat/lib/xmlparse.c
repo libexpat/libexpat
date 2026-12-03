@@ -2293,7 +2293,7 @@ xmlSetHashSalt(XML_Parser parser, unsigned long hash_salt) {
   assert(! rootParser->m_parentParser);
 
   /* block after XML_Parse()/XML_ParseBuffer() has been called */
-  if (parserBusy(rootParser))
+  if (rootParser->m_parsingStatus.parsing != XML_INITIALIZED)
     return 0;
 
   const bool usableSalt = (hash_salt != 0); // to remain backwards compatible
@@ -2331,7 +2331,7 @@ XML_SetHashSalt16Bytes(XML_Parser parser, const uint8_t entropy[16]) {
   assert(! rootParser->m_parentParser);
 
   /* block after XML_Parse()/XML_ParseBuffer() has been called */
-  if (parserBusy(rootParser))
+  if (rootParser->m_parsingStatus.parsing != XML_INITIALIZED)
     return XML_FALSE;
 
   sip_tokey(&(rootParser->m_hash_secret_salt_128), entropy);
