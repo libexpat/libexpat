@@ -1615,6 +1615,35 @@ START_TEST(test_misc_cdata_entity_suspend_malformed) {
 }
 END_TEST
 
+START_TEST(test_props_hash_salt_refused_after_parsing_finished) {
+  // The test does its own complete parse, so a single run
+  // (with `g_chunkSize == 0`) is enough
+  if (g_chunkSize != 0)
+    return;
+
+  const uint8_t entropy[16] = {1};
+  const char *const doc = "<doc/>";
+
+  XML_Parser parser = XML_ParserCreate(NULL);
+  assert_true(parser != NULL);
+
+  assert_true(XML_SetHashSalt16Bytes(parser, entropy) == XML_TRUE);
+  assert_true(xmlSetHashSalt(parser, 123) == 1);
+
+  assert_true(XML_Parse(parser, doc, (int)strlen(doc), XML_TRUE)
+              == XML_STATUS_OK);
+
+  XML_ParsingStatus parsingStatus;
+  XML_GetParsingStatus(parser, &parsingStatus);
+  assert_true(parsingStatus.parsing == XML_FINISHED);
+
+  assert_true(XML_SetHashSalt16Bytes(parser, entropy) == XML_FALSE);
+  assert_true(xmlSetHashSalt(parser, 123) == 0);
+
+  XML_ParserFree(parser);
+}
+END_TEST
+
 void
 make_miscellaneous_test_case(Suite *s) {
   TCase *tc_misc = tcase_create("miscellaneous tests");
@@ -1669,4 +1698,5 @@ make_miscellaneous_test_case(Suite *s) {
   tcase_add_test(tc_misc, test_misc_xml_declaration_handler_suspension);
   tcase_add_test(tc_misc, test_misc_cdata_entity_suspend_wellformed);
   tcase_add_test(tc_misc, test_misc_cdata_entity_suspend_malformed);
+  tcase_add_test(tc_misc, test_props_hash_salt_refused_after_parsing_finished);
 }
