@@ -8392,14 +8392,20 @@ getAttributeId(XML_Parser parser, const ENCODING *enc, const char *start,
       for (i = 0; name[i]; i++) {
         /* attributes without prefix are *not* in the default namespace */
         if (name[i] == XML_T(ASCII_COLON)) {
-          if (! poolAppendChars(&dtd->pool, name, i))
+          if (! poolAppendChars(&dtd->pool, name, i)) {
+            poolDiscard(&dtd->pool);
             return NULL;
-          if (! poolAppendChar(&dtd->pool, XML_T('\0')))
+          }
+          if (! poolAppendChar(&dtd->pool, XML_T('\0'))) {
+            poolDiscard(&dtd->pool);
             return NULL;
+          }
           id->prefix = (PREFIX *)lookup(parser, &dtd->prefixes,
                                         poolStart(&dtd->pool), sizeof(PREFIX));
-          if (! id->prefix)
+          if (! id->prefix) {
+            poolDiscard(&dtd->pool);
             return NULL;
+          }
           if (id->prefix->name == poolStart(&dtd->pool))
             poolFinish(&dtd->pool);
           else
