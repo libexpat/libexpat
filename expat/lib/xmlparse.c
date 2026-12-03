@@ -8356,7 +8356,7 @@ getAttributeId(XML_Parser parser, const ENCODING *enc, const char *start,
                const char *end) {
   DTD *const dtd = parser->m_dtd; /* save one level of indirection */
   ATTRIBUTE_ID *id;
-  const XML_Char *name;
+  XML_Char *name;
   if (! poolAppendChar(&dtd->pool, XML_T('\0')))
     return NULL;
   name = poolStoreString(&dtd->pool, enc, start, end);
@@ -8364,14 +8364,26 @@ getAttributeId(XML_Parser parser, const ENCODING *enc, const char *start,
     return NULL;
   /* skip quotation mark - its storage will be reused (like in name[-1]) */
   ++name;
-  id = (ATTRIBUTE_ID *)lookup(parser, &dtd->attributeIds, name,
-                              sizeof(ATTRIBUTE_ID));
-  if (! id)
-    return NULL;
-  if (id->name != name)
+
+  // NOTE: We cannot insert a half-made attribute into the table
+  //       and leave it there on out-of-memory later in this function.
+  //       So we work on a temporary `ATTRIBUTE_ID` instance and only
+  //       insert a copy of it into the table in the end when all else
+  //       has worked out already.
+
+  // Does an entry already exist?
+  id = (ATTRIBUTE_ID *)lookup(parser, &dtd->attributeIds, name, 0);
+  if (id != NULL) {
     poolDiscard(&dtd->pool);
-  else {
-    poolFinish(&dtd->pool);
+    return id;
+  }
+  poolFinish(&dtd->pool);
+
+  ATTRIBUTE_ID tempId;
+  memset(&tempId, 0, sizeof(ATTRIBUTE_ID));
+  tempId.name = name;
+
+  if (true) {
     if (! parser->m_ns)
       ;
     else if (name[0] == XML_T(ASCII_x) && name[1] == XML_T(ASCII_m)
@@ -8379,14 +8391,14 @@ getAttributeId(XML_Parser parser, const ENCODING *enc, const char *start,
              && name[4] == XML_T(ASCII_s)
              && (name[5] == XML_T('\0') || name[5] == XML_T(ASCII_COLON))) {
       if (name[5] == XML_T('\0'))
-        id->prefix = &dtd->defaultPrefix;
+        tempId.prefix = &dtd->defaultPrefix;
       else {
-        id->prefix = (PREFIX *)lookup(parser, &dtd->prefixes, name + 6,
-                                      sizeof(PREFIX));
-        if (! id->prefix)
+        tempId.prefix = (PREFIX *)lookup(parser, &dtd->prefixes, name + 6,
+                                         sizeof(PREFIX));
+        if (! tempId.prefix)
           return NULL;
       }
-      id->xmlns = true;
+      tempId.xmlns = true;
     } else {
       size_t i;
       for (i = 0; name[i]; i++) {
@@ -8400,13 +8412,13 @@ getAttributeId(XML_Parser parser, const ENCODING *enc, const char *start,
             poolDiscard(&dtd->pool);
             return NULL;
           }
-          id->prefix = (PREFIX *)lookup(parser, &dtd->prefixes,
-                                        poolStart(&dtd->pool), sizeof(PREFIX));
-          if (! id->prefix) {
+          tempId.prefix = (PREFIX *)lookup(
+              parser, &dtd->prefixes, poolStart(&dtd->pool), sizeof(PREFIX));
+          if (! tempId.prefix) {
             poolDiscard(&dtd->pool);
             return NULL;
           }
-          if (id->prefix->name == poolStart(&dtd->pool))
+          if (tempId.prefix->name == poolStart(&dtd->pool)) // i.e. a new entry
             poolFinish(&dtd->pool);
           else
             poolDiscard(&dtd->pool);
@@ -8415,6 +8427,15 @@ getAttributeId(XML_Parser parser, const ENCODING *enc, const char *start,
       }
     }
   }
+
+  id = (ATTRIBUTE_ID *)lookup(parser, &dtd->attributeIds, name,
+                              sizeof(ATTRIBUTE_ID));
+  if (! id)
+    return NULL;
+
+  assert(id->name == name); // i.e. a new entry, we checked for existence above
+  memcpy(id, &tempId, sizeof(ATTRIBUTE_ID));
+
   return id;
 }
 
