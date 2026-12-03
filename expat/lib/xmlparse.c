@@ -8380,9 +8380,12 @@ getAttributeId(XML_Parser parser, const ENCODING *enc, const char *start,
              && (name[5] == XML_T('\0') || name[5] == XML_T(ASCII_COLON))) {
       if (name[5] == XML_T('\0'))
         id->prefix = &dtd->defaultPrefix;
-      else
+      else {
         id->prefix = (PREFIX *)lookup(parser, &dtd->prefixes, name + 6,
                                       sizeof(PREFIX));
+        if (! id->prefix)
+          return NULL;
+      }
       id->xmlns = true;
     } else {
       size_t i;
