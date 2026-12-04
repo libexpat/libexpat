@@ -1675,6 +1675,33 @@ START_TEST(test_misc_reset_parent_with_subparsers) {
 }
 END_TEST
 
+START_TEST(test_misc_free_parent_with_subparsers) {
+  // Speed up the test because it does no parsing
+  if (g_chunkSize != 0 || g_reparseDeferralEnabledDefault)
+    return;
+
+  XML_Parser p1 = XML_ParserCreate(NULL);
+  assert_true(p1 != NULL);
+
+  const XML_Char context[] = {'\0'};
+
+  XML_Parser p12 = XML_ExternalEntityParserCreate(p1, context, NULL);
+  assert_true(p12 != NULL);
+
+  XML_Parser p13 = XML_ExternalEntityParserCreate(p1, context, NULL);
+  assert_true(p13 != NULL);
+
+  // NOTE: The first two calls to `XML_ParserFree(p1);` are forbidden use of
+  //       the API. `XML_ParserFree` now detects that there are still subparsers
+  //       around and refuses to free.
+  XML_ParserFree(p1);  // forbidden, does not free, still has subparsers
+  XML_ParserFree(p12); // actually frees, never had any subparsers
+  XML_ParserFree(p1);  // forbidden, does not free, still has subparsers
+  XML_ParserFree(p13); // actually frees, never had any subparsers
+  XML_ParserFree(p1);  // actually frees, has no subparsers any more
+}
+END_TEST
+
 void
 make_miscellaneous_test_case(Suite *s) {
   TCase *tc_misc = tcase_create("miscellaneous tests");
@@ -1731,4 +1758,5 @@ make_miscellaneous_test_case(Suite *s) {
   tcase_add_test(tc_misc, test_misc_cdata_entity_suspend_malformed);
   tcase_add_test(tc_misc, test_misc_hash_salt_refused_after_parsing_finished);
   tcase_add_test(tc_misc, test_misc_reset_parent_with_subparsers);
+  tcase_add_test(tc_misc, test_misc_free_parent_with_subparsers);
 }
