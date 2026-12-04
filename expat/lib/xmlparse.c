@@ -830,6 +830,7 @@ struct XML_ParserStruct {
   size_t m_groupSize;
   XML_Char m_namespaceSeparator;
   XML_Parser m_parentParser;
+  size_t m_subParserCount;
   XML_ParsingStatus m_parsingStatus;
 #ifdef XML_DTD
   XML_Bool m_isParamEntity;
@@ -1384,6 +1385,7 @@ parserCreate(const XML_Char *encodingName,
     return parser;
 
   parser->m_parentParser = parentParser;
+  parser->m_subParserCount = 0;
 
 #if XML_GE == 1
   // Initialize .m_alloc_tracker
@@ -1472,6 +1474,12 @@ parserCreate(const XML_Char *encodingName,
   poolInit(&parser->m_tempPool, parser);
   poolInit(&parser->m_temp2Pool, parser);
   parserInit(parser, encodingName, /*isReset=*/false);
+
+  // Register as a subparser with the parent
+  // NOTE: This needs to be done before any clean-up code that is calling
+  //       `XML_ParserFree`.
+  if (parentParser)
+    parentParser->m_subParserCount++;
 
   if (encodingName && ! parser->m_protocolEncodingName) {
     if (dtd) {
@@ -1861,7 +1869,8 @@ XML_ExternalEntityParserCreate(XML_Parser oldParser, const XML_Char *context,
   parser->m_hash_secret_salt_128 = oldhash_secret_salt_128;
   parser->m_hash_secret_salt_set = oldhash_secret_salt_set;
   parser->m_reparseDeferralEnabled = oldReparseDeferralEnabled;
-  // NOTE: `m_parentParser` is initialized by `parserCreate` above.
+  // NOTE: `m_parentParser` and `m_subParserCount` are initialized by the call
+  //        to `parserCreate` above.
 #ifdef XML_DTD
   parser->m_paramEntityParsing = oldParamEntityParsing;
   parser->m_prologState.inEntityValue = oldInEntityValue;
@@ -1979,6 +1988,13 @@ XML_ParserFree(XML_Parser parser) {
   FREE(parser, parser->m_dataBuf);
   FREE(parser, parser->m_nsAtts);
   FREE(parser, parser->m_unknownEncodingMem);
+
+  // Unregister from the parent
+  if (parser->m_parentParser) {
+    assert(parser->m_parentParser->m_subParserCount > 0);
+    parser->m_parentParser->m_subParserCount--;
+  }
+
   FREE(parser, parser);
 }
 
