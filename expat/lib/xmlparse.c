@@ -1636,7 +1636,8 @@ XML_Bool XMLCALL
 XML_ParserReset(XML_Parser parser, const XML_Char *encodingName) {
   TAG *tStk;
 
-  if ((parser == NULL) || isCalledFromInsideHandler(parser))
+  if ((parser == NULL) || isCalledFromInsideHandler(parser)
+      || parser->m_subParserCount > 0)
     return XML_FALSE;
 
   if (parser->m_parentParser)
