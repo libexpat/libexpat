@@ -1915,8 +1915,13 @@ destroyBindings(BINDING *bindings, XML_Parser parser) {
 void XMLCALL
 XML_ParserFree(XML_Parser parser) {
   TAG *tagList;
-  if ((parser == NULL) || isCalledFromInsideHandler(parser))
+  if (parser == NULL)
     return;
+  if (isCalledFromInsideHandler(parser))
+    // Prevent a crash at the cost of leaking memory (by not freeing the
+    // parser). The public API has no error channel for this case.
+    return;
+
   // The application-defined release callback may access the parser, so it
   // must run before any parser state is freed.
   if (parser->m_unknownEncodingRelease)
