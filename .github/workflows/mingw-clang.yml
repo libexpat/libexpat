@@ -133,7 +133,7 @@ jobs:
         wget \
             --progress=dot:giga \
             "https://github.com/mstorsjo/llvm-mingw/releases/download/${version}/${tarball}"
-        sha256sum --check <<<"${sha256sum}  ${tarball}"
+        sha256sum --check --strict <<<"${sha256sum}  ${tarball}"
         tar xf "${tarball}"
         echo "${PWD}/${dirname}/bin" >>"${GITHUB_PATH}"
 

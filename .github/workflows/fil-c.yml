@@ -58,7 +58,7 @@ jobs:
         tarball="${dirname}.tar.xz"
         set -x
         wget --progress=dot:giga "https://github.com/pizlonator/fil-c/releases/download/v${version}/${tarball}"
-        sha256sum --check <<<"${sha256sum} ${dirname}.tar.xz"
+        sha256sum --check --strict <<<"${sha256sum}  ${dirname}.tar.xz"
         tar xf "${tarball}"
         ( cd "${dirname}" && ./setup.sh )
         echo "${PWD}/${dirname}/build/bin" >>"${GITHUB_PATH}"

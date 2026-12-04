@@ -59,7 +59,7 @@ jobs:
         set -x -u
         wasi_sdk_deb="wasi-sdk-${wasi_sdk_major}.${wasi_sdk_minor}-$(uname -m)-linux.deb"
         wget --progress=dot:giga "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${wasi_sdk_major}/${wasi_sdk_deb}"
-        sha256sum --check <<<"${wasi_sdk_sha256sum} ${wasi_sdk_deb}"
+        sha256sum --check --strict <<<"${wasi_sdk_sha256sum}  ${wasi_sdk_deb}"
         sudo timeout 10m apt-get install --yes "./${wasi_sdk_deb}"
 
     - name: Build using WASI SDK

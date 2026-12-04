@@ -79,7 +79,7 @@ jobs:
       run: |-
         set -x
         aria2c.exe -d /d/ -o is.exe "https://github.com/jrsoftware/issrc/releases/download/is-${version//./_}/innosetup-${version}-x64.exe"
-        sha256sum --check - <<<"${sha256sum}  /d/is.exe"
+        sha256sum --check --strict <<<"${sha256sum}  /d/is.exe"
         MSYS2_ARG_CONV_EXCL='*' /d/is.exe \
           /VERYSILENT \
           /SUPPRESSMSGBOXES \
@@ -100,7 +100,7 @@ jobs:
         cd innoextract
         export PATH="${PATH}:/c/msys64/usr/bin"  # for wget
         wget -q https://github.com/crazy-max/innoextract/releases/download/v${version}/${filename}
-        sha256sum --check - <<<"${sha256sum}  ${filename}"
+        sha256sum --check --strict <<<"${sha256sum}  ${filename}"
         mv ${filename} innoextract.exe
         echo "${GITHUB_WORKSPACE}\innoextract" >> "${GITHUB_PATH}"
 
