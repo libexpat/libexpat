@@ -1917,7 +1917,7 @@ XML_ParserFree(XML_Parser parser) {
   TAG *tagList;
   if (parser == NULL)
     return;
-  if (isCalledFromInsideHandler(parser))
+  if (isCalledFromInsideHandler(parser) || parser->m_subParserCount > 0)
     // Prevent a crash at the cost of leaking memory (by not freeing the
     // parser). The public API has no error channel for this case.
     return;
