@@ -1615,7 +1615,7 @@ START_TEST(test_misc_cdata_entity_suspend_malformed) {
 }
 END_TEST
 
-START_TEST(test_props_hash_salt_refused_after_parsing_finished) {
+START_TEST(test_misc_hash_salt_refused_after_parsing_finished) {
   // The test does its own complete parse, so a single run
   // (with `g_chunkSize == 0`) is enough
   if (g_chunkSize != 0)
@@ -1641,6 +1641,64 @@ START_TEST(test_props_hash_salt_refused_after_parsing_finished) {
   assert_true(xmlSetHashSalt(parser, 123) == 0);
 
   XML_ParserFree(parser);
+}
+END_TEST
+
+START_TEST(test_misc_reset_parent_with_subparsers) {
+  // Speed up the test because it does no parsing
+  if (g_chunkSize != 0 || g_reparseDeferralEnabledDefault)
+    return;
+
+  XML_Parser p1 = XML_ParserCreate(NULL);
+  assert_true(p1 != NULL);
+
+  // No subparsers: reset should succeed
+  assert_true(XML_ParserReset(p1, NULL) == XML_TRUE);
+
+  const XML_Char context[] = {'\0'};
+
+  XML_Parser p2 = XML_ExternalEntityParserCreate(p1, context, NULL);
+  assert_true(p2 != NULL);
+  XML_Parser p3 = XML_ExternalEntityParserCreate(p2, context, NULL);
+  assert_true(p3 != NULL);
+
+  // Now with subparsers reset should fail
+  assert_true(XML_ParserReset(p1, NULL) == XML_FALSE + 0);
+  XML_ParserFree(p3);
+  assert_true(XML_ParserReset(p1, NULL) == XML_FALSE + 0 + 0);
+  XML_ParserFree(p2);
+
+  // All subparsers freed: reset should succeed
+  assert_true(XML_ParserReset(p1, NULL) == XML_TRUE);
+
+  XML_ParserFree(p1);
+}
+END_TEST
+
+START_TEST(test_misc_free_parent_with_subparsers) {
+  // Speed up the test because it does no parsing
+  if (g_chunkSize != 0 || g_reparseDeferralEnabledDefault)
+    return;
+
+  XML_Parser p1 = XML_ParserCreate(NULL);
+  assert_true(p1 != NULL);
+
+  const XML_Char context[] = {'\0'};
+
+  XML_Parser p12 = XML_ExternalEntityParserCreate(p1, context, NULL);
+  assert_true(p12 != NULL);
+
+  XML_Parser p13 = XML_ExternalEntityParserCreate(p1, context, NULL);
+  assert_true(p13 != NULL);
+
+  // NOTE: The first two calls to `XML_ParserFree(p1);` are forbidden use of
+  //       the API. `XML_ParserFree` now detects that there are still subparsers
+  //       around and refuses to free.
+  XML_ParserFree(p1);  // forbidden, does not free, still has subparsers
+  XML_ParserFree(p12); // actually frees, never had any subparsers
+  XML_ParserFree(p1);  // forbidden, does not free, still has subparsers
+  XML_ParserFree(p13); // actually frees, never had any subparsers
+  XML_ParserFree(p1);  // actually frees, has no subparsers any more
 }
 END_TEST
 
@@ -1698,5 +1756,7 @@ make_miscellaneous_test_case(Suite *s) {
   tcase_add_test(tc_misc, test_misc_xml_declaration_handler_suspension);
   tcase_add_test(tc_misc, test_misc_cdata_entity_suspend_wellformed);
   tcase_add_test(tc_misc, test_misc_cdata_entity_suspend_malformed);
-  tcase_add_test(tc_misc, test_props_hash_salt_refused_after_parsing_finished);
+  tcase_add_test(tc_misc, test_misc_hash_salt_refused_after_parsing_finished);
+  tcase_add_test(tc_misc, test_misc_reset_parent_with_subparsers);
+  tcase_add_test(tc_misc, test_misc_free_parent_with_subparsers);
 }
