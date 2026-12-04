@@ -1644,6 +1644,37 @@ START_TEST(test_misc_hash_salt_refused_after_parsing_finished) {
 }
 END_TEST
 
+START_TEST(test_misc_reset_parent_with_subparsers) {
+  // Speed up the test because it does no parsing
+  if (g_chunkSize != 0 || g_reparseDeferralEnabledDefault)
+    return;
+
+  XML_Parser p1 = XML_ParserCreate(NULL);
+  assert_true(p1 != NULL);
+
+  // No subparsers: reset should succeed
+  assert_true(XML_ParserReset(p1, NULL) == XML_TRUE);
+
+  const XML_Char context[] = {'\0'};
+
+  XML_Parser p2 = XML_ExternalEntityParserCreate(p1, context, NULL);
+  assert_true(p2 != NULL);
+  XML_Parser p3 = XML_ExternalEntityParserCreate(p2, context, NULL);
+  assert_true(p3 != NULL);
+
+  // Now with subparsers reset should fail
+  assert_true(XML_ParserReset(p1, NULL) == XML_FALSE + 0);
+  XML_ParserFree(p3);
+  assert_true(XML_ParserReset(p1, NULL) == XML_FALSE + 0 + 0);
+  XML_ParserFree(p2);
+
+  // All subparsers freed: reset should succeed
+  assert_true(XML_ParserReset(p1, NULL) == XML_TRUE);
+
+  XML_ParserFree(p1);
+}
+END_TEST
+
 void
 make_miscellaneous_test_case(Suite *s) {
   TCase *tc_misc = tcase_create("miscellaneous tests");
@@ -1699,4 +1730,5 @@ make_miscellaneous_test_case(Suite *s) {
   tcase_add_test(tc_misc, test_misc_cdata_entity_suspend_wellformed);
   tcase_add_test(tc_misc, test_misc_cdata_entity_suspend_malformed);
   tcase_add_test(tc_misc, test_misc_hash_salt_refused_after_parsing_finished);
+  tcase_add_test(tc_misc, test_misc_reset_parent_with_subparsers);
 }
