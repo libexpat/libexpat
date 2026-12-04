@@ -1615,7 +1615,7 @@ START_TEST(test_misc_cdata_entity_suspend_malformed) {
 }
 END_TEST
 
-START_TEST(test_props_hash_salt_refused_after_parsing_finished) {
+START_TEST(test_misc_hash_salt_refused_after_parsing_finished) {
   // The test does its own complete parse, so a single run
   // (with `g_chunkSize == 0`) is enough
   if (g_chunkSize != 0)
@@ -1698,5 +1698,5 @@ make_miscellaneous_test_case(Suite *s) {
   tcase_add_test(tc_misc, test_misc_xml_declaration_handler_suspension);
   tcase_add_test(tc_misc, test_misc_cdata_entity_suspend_wellformed);
   tcase_add_test(tc_misc, test_misc_cdata_entity_suspend_malformed);
-  tcase_add_test(tc_misc, test_props_hash_salt_refused_after_parsing_finished);
+  tcase_add_test(tc_misc, test_misc_hash_salt_refused_after_parsing_finished);
 }
