@@ -1383,6 +1383,8 @@ parserCreate(const XML_Char *encodingName,
   if (! parser)
     return parser;
 
+  parser->m_parentParser = parentParser;
+
 #if XML_GE == 1
   // Initialize .m_alloc_tracker
   memset(&parser->m_alloc_tracker, 0, sizeof(MALLOC_TRACKER));
@@ -1395,10 +1397,7 @@ parserCreate(const XML_Char *encodingName,
 
     // NOTE: This initialization needs to come this early because these fields
     //       are read by allocation tracking code
-    parser->m_parentParser = NULL;
     parser->m_accounting.countBytesDirect = 0;
-  } else {
-    parser->m_parentParser = parentParser;
   }
 
   // Record XML_ParserStruct allocation we did a few lines up before
@@ -1419,8 +1418,6 @@ parserCreate(const XML_Char *encodingName,
                     rootParser->m_alloc_tracker.bytesAllocated,
                     rootParser->m_alloc_tracker.peakBytesAllocated, __LINE__);
   }
-#else
-  parser->m_parentParser = NULL;
 #endif // XML_GE == 1
 
   parser->m_buffer = NULL;
@@ -1864,7 +1861,7 @@ XML_ExternalEntityParserCreate(XML_Parser oldParser, const XML_Char *context,
   parser->m_hash_secret_salt_128 = oldhash_secret_salt_128;
   parser->m_hash_secret_salt_set = oldhash_secret_salt_set;
   parser->m_reparseDeferralEnabled = oldReparseDeferralEnabled;
-  parser->m_parentParser = oldParser;
+  // NOTE: `m_parentParser` is initialized by `parserCreate` above.
 #ifdef XML_DTD
   parser->m_paramEntityParsing = oldParamEntityParsing;
   parser->m_prologState.inEntityValue = oldInEntityValue;
