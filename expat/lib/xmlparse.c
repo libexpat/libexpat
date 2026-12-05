@@ -4372,14 +4372,22 @@ storeAtts(XML_Parser parser, const ENCODING *enc, const char *attStr,
     const XML_Char *name = poolCopyString(&dtd->pool, tagNamePtr->str);
     if (! name)
       return XML_ERROR_NO_MEMORY;
+
+    /* Work on a temporary instance so that we do not leave a half-done
+       entry in the table on out-of-memory in setElementTypePrefix. */
+    ELEMENT_TYPE tempElem;
+    memset(&tempElem, 0, sizeof(ELEMENT_TYPE));
+    tempElem.name = name;
+    hashTableInit(&(tempElem.defaultAttForName), parser);
+
+    if (parser->m_ns && ! setElementTypePrefix(parser, &tempElem))
+      return XML_ERROR_NO_MEMORY;
+
     elementType = (ELEMENT_TYPE *)lookup(parser, &dtd->elementTypes, name,
                                          sizeof(ELEMENT_TYPE));
     if (! elementType)
       return XML_ERROR_NO_MEMORY;
-    if (! elementType->defaultAttForName.parser)
-      hashTableInit(&(elementType->defaultAttForName), parser);
-    if (parser->m_ns && ! setElementTypePrefix(parser, elementType))
-      return XML_ERROR_NO_MEMORY;
+    memcpy(elementType, &tempElem, sizeof(ELEMENT_TYPE));
   }
   const size_t nDefaultAtts = elementType->nDefaultAtts;
 
@@ -8331,15 +8339,21 @@ setElementTypePrefix(XML_Parser parser, ELEMENT_TYPE *elementType) {
       PREFIX *prefix;
       const XML_Char *s;
       for (s = elementType->name; s != name; s++) {
-        if (! poolAppendChar(&dtd->pool, *s))
+        if (! poolAppendChar(&dtd->pool, *s)) {
+          poolDiscard(&dtd->pool);
           return 0;
+        }
       }
-      if (! poolAppendChar(&dtd->pool, XML_T('\0')))
+      if (! poolAppendChar(&dtd->pool, XML_T('\0'))) {
+        poolDiscard(&dtd->pool);
         return 0;
+      }
       prefix = (PREFIX *)lookup(parser, &dtd->prefixes, poolStart(&dtd->pool),
                                 sizeof(PREFIX));
-      if (! prefix)
+      if (! prefix) {
+        poolDiscard(&dtd->pool);
         return 0;
+      }
       if (prefix->name == poolStart(&dtd->pool))
         poolFinish(&dtd->pool);
       else
@@ -9647,19 +9661,33 @@ getElementType(XML_Parser parser, const ENCODING *enc, const char *ptr,
 
   if (! name)
     return NULL;
+
+  /* Does an entry already exist? */
+  ret = (ELEMENT_TYPE *)lookup(parser, &dtd->elementTypes, name, 0);
+  if (ret != NULL) {
+    poolDiscard(&dtd->pool);
+    return ret;
+  }
+  poolFinish(&dtd->pool);
+
+  /* Work on a temporary instance so that we do not leave a half-done
+     entry in the table on out-of-memory in setElementTypePrefix. */
+  ELEMENT_TYPE tempElem;
+  memset(&tempElem, 0, sizeof(ELEMENT_TYPE));
+  tempElem.name = name;
+  hashTableInit(&(tempElem.defaultAttForName), getRootParserOf(parser, NULL));
+
+  if (! setElementTypePrefix(parser, &tempElem))
+    return NULL;
+
   ret = (ELEMENT_TYPE *)lookup(parser, &dtd->elementTypes, name,
                                sizeof(ELEMENT_TYPE));
   if (! ret)
     return NULL;
-  if (! ret->defaultAttForName.parser)
-    hashTableInit(&(ret->defaultAttForName), getRootParserOf(parser, NULL));
-  if (ret->name != name)
-    poolDiscard(&dtd->pool);
-  else {
-    poolFinish(&dtd->pool);
-    if (! setElementTypePrefix(parser, ret))
-      return NULL;
-  }
+
+  assert(ret->name == name); /* i.e. a new entry */
+  memcpy(ret, &tempElem, sizeof(ELEMENT_TYPE));
+
   return ret;
 }
 
