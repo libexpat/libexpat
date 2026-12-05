@@ -795,7 +795,7 @@ if(EXPAT_BUILD_FUZZERS)
     endif()
 
     set(encoding_types UTF-16 UTF-8 ISO-8859-1 US-ASCII UTF-16BE UTF-16LE)
-    set(fuzz_targets xml_parse_fuzzer xml_parsebuffer_fuzzer)
+    set(fuzz_targets xml_parse_fuzzer xml_parsebuffer_fuzzer xml_stop_resume_fuzzer)
 
     add_library(fuzzpat STATIC ${_EXPAT_C_SOURCES})
     if(NOT EXPAT_OSSFUZZ_BUILD)
