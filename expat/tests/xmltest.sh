@@ -114,6 +114,17 @@ UpdateStatus() {
   fi
 }
 
+# Meta output for an internal entity must itself be well-formed XML.
+mkdir -p "${OUTPUT}meta"
+if printf '%s\n' '<!DOCTYPE root [<!ENTITY greeting "hello">]><root>&greeting;</root>' \
+    | $XMLWF -m -d "${OUTPUT}meta" \
+    && $XMLWF "${OUTPUT}meta/STDIN"; then
+  UpdateStatus 0
+else
+  echo "Expected well-formed meta output for an internal entity"
+  UpdateStatus 1
+fi
+
 # These these tests are explicitly marked as `EDITION="1 2 3 4"` which means that they
 # are not suitable for XML 1.0r5.
 cd "$TS/xmlconf"
