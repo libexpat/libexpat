@@ -71,7 +71,7 @@ jobs:
             mingw_arch: x86_64
             wine_arch: win64
             wine_package: wine64 wine64-preloader
-            timeout_minutes: 15
+            timeout_minutes: 25
     runs-on: ubuntu-26.04
     container:
       # We use Debian trixie here because combination "Clang MinGW ASan Wine"
