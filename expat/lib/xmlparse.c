@@ -6802,7 +6802,7 @@ doProlog(XML_Parser parser, const ENCODING *enc, const char *s, const char *end,
         dtd->scaffLevel--;
         dtd->scaffold[dtd->scaffIndex[dtd->scaffLevel]].quant = quant;
         if (dtd->scaffLevel == 0) {
-          if (! handleDefault) {
+          if (! handleDefault && dtd->scaffCount > 0) {
             XML_Content *model = build_model(parser);
             if (! model)
               return XML_ERROR_NO_MEMORY;
@@ -9534,6 +9534,8 @@ build_model(XML_Parser parser) {
   DTD *const dtd = parser->m_dtd; /* save one level of indirection */
   XML_Content *ret;
   XML_Char *str; /* the current string writing location */
+
+  assert(dtd->scaffCount > 0);
 
   /* Detect and prevent integer overflow.
    * The preprocessor guard addresses the "always false" warning
