@@ -8349,15 +8349,21 @@ setElementTypePrefix(XML_Parser parser, ELEMENT_TYPE *elementType) {
       PREFIX *prefix;
       const XML_Char *s;
       for (s = elementType->name; s != name; s++) {
-        if (! poolAppendChar(&dtd->pool, *s))
+        if (! poolAppendChar(&dtd->pool, *s)) {
+          poolDiscard(&dtd->pool);
           return 0;
+        }
       }
-      if (! poolAppendChar(&dtd->pool, XML_T('\0')))
+      if (! poolAppendChar(&dtd->pool, XML_T('\0'))) {
+        poolDiscard(&dtd->pool);
         return 0;
+      }
       prefix = (PREFIX *)lookup(parser, &dtd->prefixes, poolStart(&dtd->pool),
                                 sizeof(PREFIX));
-      if (! prefix)
+      if (! prefix) {
+        poolDiscard(&dtd->pool);
         return 0;
+      }
       if (prefix->name == poolStart(&dtd->pool))
         poolFinish(&dtd->pool);
       else
