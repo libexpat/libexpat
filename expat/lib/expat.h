@@ -235,13 +235,14 @@ typedef void(XMLCALL *XML_AttlistDeclHandler)(
 XMLPARSEAPI(void)
 XML_SetAttlistDeclHandler(XML_Parser parser, XML_AttlistDeclHandler attdecl);
 
-/* The XML declaration handler is called for *both* XML declarations
-   and text declarations. The way to distinguish is that the version
-   parameter will be NULL for text declarations. The encoding
-   parameter may be NULL for XML declarations. The standalone
-   parameter will be -1, 0, or 1 indicating respectively that there
-   was no standalone parameter in the declaration, that it was given
-   as no, or that it was given as yes.
+/* The XML declaration handler is called for both XML declarations and
+   text declarations in external entities. The version parameter is NULL
+   when a text declaration omits the version. To distinguish the two
+   kinds of declaration, use parser-specific user data to identify
+   external entity parsers.
+   The encoding parameter may be NULL for XML declarations. The standalone
+   parameter is -1 if omitted, 0 for no, or 1 for yes. It is always -1 for
+   text declarations.
 */
 typedef void(XMLCALL *XML_XmlDeclHandler)(void *userData,
                                           const XML_Char *version,

@@ -2706,12 +2706,14 @@ typedef void
 </pre>
         <p>
           Sets a handler that is called for XML declarations and also for text
-          declarations discovered in external entities. The way to distinguish is that
-          the <code>version</code> parameter will be <code>NULL</code> for text
-          declarations. The <code>encoding</code> parameter may be <code>NULL</code> for
-          an XML declaration. The <code>standalone</code> argument will contain -1, 0, or
-          1 indicating respectively that there was no standalone parameter in the
-          declaration, that it was given as no, or that it was given as yes.
+          declarations discovered in external entities. The <code>version</code>
+          parameter is <code>NULL</code> when a text declaration omits the version. To
+          distinguish the two kinds of declaration, use <a href=
+          "#XML_SetUserData">parser-specific user data</a> to identify <a href=
+          "#XML_ExternalEntityParserCreate">external entity parsers</a>. The
+          <code>encoding</code> parameter may be <code>NULL</code> for an XML
+          declaration. The <code>standalone</code> argument is -1 if omitted, 0 for no,
+          or 1 for yes. It is always -1 for text declarations.
         </p>
       </div>
 
