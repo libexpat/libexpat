@@ -6667,6 +6667,8 @@ doProlog(XML_Parser parser, const ENCODING *enc, const char *s, const char *end,
         return XML_ERROR_SYNTAX;
       if (dtd->in_eldecl
           && ! parser->m_groupConnector[parser->m_prologState.level]) {
+        if (dtd->scaffLevel == 0)
+          return XML_ERROR_SYNTAX;
         if (dtd->scaffold[dtd->scaffIndex[dtd->scaffLevel - 1]].type
             != XML_CTYPE_MIXED) {
           dtd->scaffold[dtd->scaffIndex[dtd->scaffLevel - 1]].type
@@ -6824,6 +6826,8 @@ doProlog(XML_Parser parser, const ENCODING *enc, const char *s, const char *end,
 
     case XML_ROLE_CONTENT_PCDATA:
       if (dtd->in_eldecl) {
+        if (dtd->scaffLevel == 0)
+          return XML_ERROR_SYNTAX;
         dtd->scaffold[dtd->scaffIndex[dtd->scaffLevel - 1]].type
             = XML_CTYPE_MIXED;
         if (parser->m_elementDeclHandler)
@@ -6887,6 +6891,8 @@ doProlog(XML_Parser parser, const ENCODING *enc, const char *s, const char *end,
       if (dtd->in_eldecl) {
         if (parser->m_elementDeclHandler)
           handleDefault = XML_FALSE;
+        if (dtd->scaffLevel == 0)
+          return XML_ERROR_SYNTAX;
         dtd->scaffLevel--;
         dtd->scaffold[dtd->scaffIndex[dtd->scaffLevel]].quant = quant;
         if (dtd->scaffLevel == 0) {
