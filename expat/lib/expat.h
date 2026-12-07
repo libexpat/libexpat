@@ -260,6 +260,8 @@ typedef struct {
 
 /* Constructs a new parser; encoding is the encoding specified by the
    external protocol or NULL if there is none specified.
+   A UTF-8 or UTF-16 byte order mark or an initial UTF-16 byte pattern
+   in the document can take precedence over a specified built-in encoding.
 */
 XMLPARSEAPI(XML_Parser)
 XML_ParserCreate(const XML_Char *encoding);
