@@ -2474,9 +2474,12 @@ typedef int
           There are a couple of ways in which this handler differs from others. First,
           this handler returns a status indicator (an integer).
           <code>XML_STATUS_OK</code> should be returned for successful handling of the
-          external entity reference. Returning <code>XML_STATUS_ERROR</code> indicates
-          failure, and causes the calling parser to return an
-          <code>XML_ERROR_EXTERNAL_ENTITY_HANDLING</code> error.
+          external entity reference: It takes creating a subparser and finishing the
+          parse successfully and with an eventual parse call with <code>isFinal</code> of
+          <code>XML_TRUE</code>. If you must, you can parse an empty document for that
+          effect. All else must not return <code>XML_STATUS_OK</code>. Returning
+          <code>XML_STATUS_ERROR</code> indicates failure, and causes the calling parser
+          to return an <code>XML_ERROR_EXTERNAL_ENTITY_HANDLING</code> error.
         </p>
 
         <p>
