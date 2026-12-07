@@ -1523,7 +1523,9 @@ XML_ParserCreate(const XML_Char *encoding);
         <p>
           Construct a new parser. If encoding is non-<code>NULL</code>, it specifies a
           character encoding to use for the document. This overrides the document
-          encoding declaration. There are four built-in encodings:
+          encoding declaration. When a built-in encoding is specified, a UTF-8 or UTF-16
+          byte order mark (BOM) or an initial UTF-16 byte pattern in the document can
+          take precedence over it. There are four built-in encodings:
         </p>
 
         <ul>

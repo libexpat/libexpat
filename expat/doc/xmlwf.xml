@@ -264,8 +264,10 @@
         <listitem>
           <para>
             Specifies the character encoding for the document, overriding
-            any document encoding declaration.  <command>&dhpackage;</command>
-            supports four built-in encodings:
+            any document encoding declaration. With a built-in encoding, a
+            UTF-8 or UTF-16 byte order mark or an initial UTF-16 byte pattern
+            in the document can take precedence over this option.
+            <command>&dhpackage;</command> supports four built-in encodings:
             <literal>US-ASCII</literal>,
             <literal>UTF-8</literal>,
             <literal>UTF-16</literal>, and
