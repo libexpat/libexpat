@@ -267,10 +267,12 @@
             any document encoding declaration. With a built-in encoding, a
             UTF-8 or UTF-16 byte order mark or an initial UTF-16 byte pattern
             in the document can take precedence over this option.
-            <command>&dhpackage;</command> supports four built-in encodings:
+            <command>&dhpackage;</command> supports six built-in encodings:
             <literal>US-ASCII</literal>,
             <literal>UTF-8</literal>,
-            <literal>UTF-16</literal>, and
+            <literal>UTF-16</literal>,
+            <literal>UTF-16BE</literal>,
+            <literal>UTF-16LE</literal>, and
             <literal>ISO-8859-1</literal>.
             Also see the <option>-w</option> option.
           </para>
