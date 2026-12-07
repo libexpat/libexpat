@@ -272,8 +272,9 @@ XML_ProcessFile(XML_Parser parser, const XML_Char *filename, unsigned flags) {
   int result;
 
   if (! XML_SetBase(parser, filename)) {
-    ftprintf(stderr, T("%s: out of memory"), filename);
-    exit(1);
+    ftprintf(stderr, T("%s: out of memory\n"),
+             filename ? filename : T("STDIN"));
+    return false;
   }
 
   if (flags & XML_EXTERNAL_ENTITIES)
