@@ -1116,7 +1116,6 @@ tmain(int argc, XML_Char **argv) {
       break;
     case T('c'):
       outputType = 'c';
-      useNamespaces = 0;
       j++;
       break;
     case T('t'):
@@ -1222,6 +1221,8 @@ tmain(int argc, XML_Char **argv) {
       // usage called exit(..), never gets here
     }
   }
+  if (outputType == 'c')
+    useNamespaces = 0;
   if (i == argc) {
     useStdin = 1;
     processFlags &= ~XML_MAP_FILE;
