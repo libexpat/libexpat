@@ -3839,11 +3839,25 @@ callExternalEntityRefHandler(XML_Parser parser, const XML_Char *context,
   assert(entity != NULL);
   assert(parser->m_externalEntityRefHandler != NULL);
 
+  const bool inElDeclBackup = parser->m_dtd->in_eldecl;
+  const size_t scaffLevelBackup = parser->m_dtd->scaffLevel;
+
   beforeHandler(parser);
   const int status = parser->m_externalEntityRefHandler(
       parser->m_externalEntityRefHandlerArg, context, entity->base,
       entity->systemId, entity->publicId);
   afterHandler(parser);
+
+  if (context == NULL) { // i.e. the DTD is shared across parsers
+    // Did the subparser break shared DTD state?
+    if (parser->m_dtd->in_eldecl != inElDeclBackup
+        || parser->m_dtd->scaffLevel != scaffLevelBackup) {
+      // Restore previous state
+      parser->m_dtd->in_eldecl = inElDeclBackup;
+      parser->m_dtd->scaffLevel = scaffLevelBackup;
+      return XML_STATUS_ERROR;
+    }
+  }
 
   return status;
 }
