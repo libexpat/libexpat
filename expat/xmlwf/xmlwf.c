@@ -126,6 +126,10 @@ typedef struct xmlwfUserData {
 
 #define NSSEP T('\001')
 
+// The print version of the namespace character
+// NOTE: This effects `xmlwf -m -n` output and thus should not change
+#define NSS_PRINT T('|') // U+007C "vertical line"
+
 // Strict non-negative number conversion
 static unsigned long long
 strict_tcstoull(const XML_Char *s, bool *outSuccess) {
@@ -143,8 +147,11 @@ strict_tcstoull(const XML_Char *s, bool *outSuccess) {
   return result;
 }
 
+// NOTE: `replaceNsSep` should only be `true` when printing the names
+//       of elements or attributes
 static void XMLCALL
-characterData(void *userData, const XML_Char *s, int len) {
+characterDataNsSep(void *userData, const XML_Char *s, int len,
+                   bool replaceNsSep) {
   FILE *fp = ((XmlwfUserData *)userData)->fp;
   for (; len > 0; --len, ++s) {
     switch (*s) {
@@ -171,6 +178,12 @@ characterData(void *userData, const XML_Char *s, int len) {
       ftprintf(fp, T("&#%d;"), *s);
       break;
 #endif
+    case NSSEP:
+      if (replaceNsSep) {
+        puttc(NSS_PRINT, fp);
+        break;
+      }
+      EXPAT_FALLTHROUGH;
     default:
       puttc(*s, fp);
       break;
@@ -179,14 +192,20 @@ characterData(void *userData, const XML_Char *s, int len) {
 }
 
 static void XMLCALL
-characterData64(void *userData, const XML_Char *s, size_t len) {
+characterData(void *userData, const XML_Char *s, int len) {
+  characterDataNsSep(userData, s, len, /*replaceNsSep=*/false);
+}
+
+static void XMLCALL
+characterData64(void *userData, const XML_Char *s, size_t len,
+                bool replaceNsSep) {
   while (len > INT_MAX && (SIZE_MAX / sizeof(XML_Char) > INT_MAX)) {
-    characterData(userData, s, INT_MAX);
+    characterDataNsSep(userData, s, INT_MAX, replaceNsSep);
     s += INT_MAX;
     len -= INT_MAX;
   }
   assert(len <= INT_MAX);
-  characterData(userData, s, (int)len);
+  characterDataNsSep(userData, s, (int)len, replaceNsSep);
 }
 
 static void
@@ -620,7 +639,8 @@ metaLocation(XML_Parser parser) {
   FILE *fp = ((XmlwfUserData *)XML_GetUserData(parser))->fp;
   if (uri) {
     fputts(T(" uri=\""), fp);
-    characterData64(XML_GetUserData(parser), uri, tcslen(uri));
+    characterData64(XML_GetUserData(parser), uri, tcslen(uri),
+                    /*replaceNsSep=*/false);
     puttc(T('"'), fp);
   }
   ftprintf(fp,
@@ -656,16 +676,16 @@ metaStartElement(void *userData, const XML_Char *name, const XML_Char **atts) {
     idAttPtr = atts + idAttIndex;
 
   fputts(T("<starttag name=\""), fp);
-  characterData64(data, name, tcslen(name));
+  characterData64(data, name, tcslen(name), /*replaceNsSep=*/true);
   puttc(T('"'), fp);
   metaLocation(parser);
   if (*atts) {
     fputts(T(">\n"), fp);
     do {
       fputts(T("<attribute name=\""), fp);
-      characterData64(data, atts[0], tcslen(atts[0]));
+      characterData64(data, atts[0], tcslen(atts[0]), /*replaceNsSep=*/true);
       fputts(T("\" value=\""), fp);
-      characterData64(data, atts[1], tcslen(atts[1]));
+      characterData64(data, atts[1], tcslen(atts[1]), /*replaceNsSep=*/false);
       if (atts >= specifiedAttsEnd)
         fputts(T("\" defaulted=\"yes\"/>\n"), fp);
       else if (atts == idAttPtr)
@@ -684,7 +704,7 @@ metaEndElement(void *userData, const XML_Char *name) {
   XmlwfUserData *data = XML_GetUserData(parser);
   FILE *fp = data->fp;
   fputts(T("<endtag name=\""), fp);
-  characterData64(data, name, tcslen(name));
+  characterData64(data, name, tcslen(name), /*replaceNsSep=*/true);
   puttc(T('"'), fp);
   metaLocation(parser);
   fputts(T("/>\n"), fp);
@@ -697,7 +717,7 @@ metaProcessingInstruction(void *userData, const XML_Char *target,
   XmlwfUserData *usrData = XML_GetUserData(parser);
   FILE *fp = usrData->fp;
   ftprintf(fp, T("<pi target=\"%s\" data=\""), target);
-  characterData64(usrData, data, tcslen(data));
+  characterData64(usrData, data, tcslen(data), /*replaceNsSep=*/false);
   puttc(T('"'), fp);
   metaLocation(parser);
   fputts(T("/>\n"), fp);
@@ -709,7 +729,7 @@ metaComment(void *userData, const XML_Char *data) {
   XmlwfUserData *usrData = XML_GetUserData(parser);
   FILE *fp = usrData->fp;
   fputts(T("<comment data=\""), fp);
-  characterData64(usrData, data, tcslen(data));
+  characterData64(usrData, data, tcslen(data), /*replaceNsSep=*/false);
   puttc(T('"'), fp);
   metaLocation(parser);
   fputts(T("/>\n"), fp);
@@ -785,7 +805,7 @@ metaNotationDecl(void *userData, const XML_Char *notationName,
     ftprintf(fp, T(" public=\"%s\""), publicId);
   if (systemId) {
     fputts(T(" system=\""), fp);
-    characterData64(data, systemId, tcslen(systemId));
+    characterData64(data, systemId, tcslen(systemId), /*replaceNsSep=*/false);
     puttc(T('"'), fp);
   }
   metaLocation(parser);
@@ -814,7 +834,7 @@ metaEntityDecl(void *userData, const XML_Char *entityName, int is_param,
     if (publicId)
       ftprintf(fp, T(" public=\"%s\""), publicId);
     fputts(T(" system=\""), fp);
-    characterData64(data, systemId, tcslen(systemId));
+    characterData64(data, systemId, tcslen(systemId), /*replaceNsSep=*/false);
     puttc(T('"'), fp);
     ftprintf(fp, T(" notation=\"%s\""), notationName);
     metaLocation(parser);
@@ -824,7 +844,7 @@ metaEntityDecl(void *userData, const XML_Char *entityName, int is_param,
     if (publicId)
       ftprintf(fp, T(" public=\"%s\""), publicId);
     fputts(T(" system=\""), fp);
-    characterData64(data, systemId, tcslen(systemId));
+    characterData64(data, systemId, tcslen(systemId), /*replaceNsSep=*/false);
     puttc(T('"'), fp);
     metaLocation(parser);
     fputts(T("/>\n"), fp);
@@ -842,7 +862,7 @@ metaStartNamespaceDecl(void *userData, const XML_Char *prefix,
     ftprintf(fp, T(" prefix=\"%s\""), prefix);
   if (uri) {
     fputts(T(" ns=\""), fp);
-    characterData64(data, uri, tcslen(uri));
+    characterData64(data, uri, tcslen(uri), /*replaceNsSep=*/false);
     fputts(T("\"/>\n"), fp);
   } else
     fputts(T("/>\n"), fp);
