@@ -828,7 +828,7 @@ metaEntityDecl(void *userData, const XML_Char *entityName, int is_param,
     metaLocation(parser);
     puttc(T('>'), fp);
     characterData(data, value, value_length);
-    fputts(T("</entity/>\n"), fp);
+    fputts(T("</entity>\n"), fp);
   } else if (notationName) {
     ftprintf(fp, T("<entity name=\"%s\""), entityName);
     if (publicId)
