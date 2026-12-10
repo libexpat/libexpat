@@ -6598,13 +6598,14 @@ doProlog(XML_Parser parser, const ENCODING *enc, const char *s, const char *end,
       if (parser->m_groupConnector[parser->m_prologState.level] == ASCII_COMMA)
         return XML_ERROR_SYNTAX;
       if (dtd->in_eldecl
-          && ! parser->m_groupConnector[parser->m_prologState.level]
-          && (dtd->scaffold[dtd->scaffIndex[dtd->scaffLevel - 1]].type
-              != XML_CTYPE_MIXED)) {
-        dtd->scaffold[dtd->scaffIndex[dtd->scaffLevel - 1]].type
-            = XML_CTYPE_CHOICE;
-        if (parser->m_elementDeclHandler)
-          handleDefault = XML_FALSE;
+          && ! parser->m_groupConnector[parser->m_prologState.level]) {
+        if (dtd->scaffold[dtd->scaffIndex[dtd->scaffLevel - 1]].type
+            != XML_CTYPE_MIXED) {
+          dtd->scaffold[dtd->scaffIndex[dtd->scaffLevel - 1]].type
+              = XML_CTYPE_CHOICE;
+          if (parser->m_elementDeclHandler)
+            handleDefault = XML_FALSE;
+        }
       }
       parser->m_groupConnector[parser->m_prologState.level] = ASCII_PIPE;
       break;
