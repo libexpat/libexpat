@@ -3831,6 +3831,37 @@ externalEntityContentProcessor(XML_Parser parser, const char *start,
   return result;
 }
 
+static enum XML_Status
+callExternalEntityRefHandler(XML_Parser parser, const XML_Char *context,
+                             ENTITY *entity) {
+  assert(parser != NULL);
+  // NOTE: `context` is non-NULL in case of an external entity
+  assert(entity != NULL);
+  assert(parser->m_externalEntityRefHandler != NULL);
+
+  const bool inElDeclBackup = parser->m_dtd->in_eldecl;
+  const size_t scaffLevelBackup = parser->m_dtd->scaffLevel;
+
+  beforeHandler(parser);
+  const int status = parser->m_externalEntityRefHandler(
+      parser->m_externalEntityRefHandlerArg, context, entity->base,
+      entity->systemId, entity->publicId);
+  afterHandler(parser);
+
+  if (context == NULL) { // i.e. the DTD is shared across parsers
+    // Did the subparser break shared DTD state?
+    if (parser->m_dtd->in_eldecl != inElDeclBackup
+        || parser->m_dtd->scaffLevel != scaffLevelBackup) {
+      // Restore previous state
+      parser->m_dtd->in_eldecl = inElDeclBackup;
+      parser->m_dtd->scaffLevel = scaffLevelBackup;
+      return XML_STATUS_ERROR;
+    }
+  }
+
+  return status;
+}
+
 static enum XML_Error
 doContent(XML_Parser parser, int startTagLevel, const ENCODING *enc,
           const char *s, const char *end, const char **nextPtr,
@@ -3982,11 +4013,8 @@ doContent(XML_Parser parser, int startTagLevel, const ENCODING *enc,
         entity->open = false;
         if (! context)
           return XML_ERROR_NO_MEMORY;
-        beforeHandler(parser);
-        const int status = parser->m_externalEntityRefHandler(
-            parser->m_externalEntityRefHandlerArg, context, entity->base,
-            entity->systemId, entity->publicId);
-        afterHandler(parser);
+        const int status
+            = callExternalEntityRefHandler(parser, context, entity);
         if (! status)
           return XML_ERROR_EXTERNAL_ENTITY_HANDLING;
         poolDiscard(&parser->m_tempPool);
@@ -5972,11 +6000,8 @@ doProlog(XML_Parser parser, const ENCODING *enc, const char *s, const char *end,
           if (parser->m_useForeignDTD)
             entity->base = parser->m_curBase;
           dtd->paramEntityRead = false;
-          beforeHandler(parser);
-          const int status = parser->m_externalEntityRefHandler(
-              parser->m_externalEntityRefHandlerArg, NULL, entity->base,
-              entity->systemId, entity->publicId);
-          afterHandler(parser);
+          const int status
+              = callExternalEntityRefHandler(parser, /*context=*/NULL, entity);
           if (! status)
             return XML_ERROR_EXTERNAL_ENTITY_HANDLING;
           if (dtd->paramEntityRead) {
@@ -6022,11 +6047,8 @@ doProlog(XML_Parser parser, const ENCODING *enc, const char *s, const char *end,
             return XML_ERROR_NO_MEMORY;
           entity->base = parser->m_curBase;
           dtd->paramEntityRead = false;
-          beforeHandler(parser);
-          const int status = parser->m_externalEntityRefHandler(
-              parser->m_externalEntityRefHandlerArg, NULL, entity->base,
-              entity->systemId, entity->publicId);
-          afterHandler(parser);
+          const int status
+              = callExternalEntityRefHandler(parser, /*context=*/NULL, entity);
           if (! status)
             return XML_ERROR_EXTERNAL_ENTITY_HANDLING;
           if (dtd->paramEntityRead) {
@@ -6576,13 +6598,16 @@ doProlog(XML_Parser parser, const ENCODING *enc, const char *s, const char *end,
       if (parser->m_groupConnector[parser->m_prologState.level] == ASCII_COMMA)
         return XML_ERROR_SYNTAX;
       if (dtd->in_eldecl
-          && ! parser->m_groupConnector[parser->m_prologState.level]
-          && (dtd->scaffold[dtd->scaffIndex[dtd->scaffLevel - 1]].type
-              != XML_CTYPE_MIXED)) {
-        dtd->scaffold[dtd->scaffIndex[dtd->scaffLevel - 1]].type
-            = XML_CTYPE_CHOICE;
-        if (parser->m_elementDeclHandler)
-          handleDefault = XML_FALSE;
+          && ! parser->m_groupConnector[parser->m_prologState.level]) {
+        if (dtd->scaffLevel == 0)
+          return XML_ERROR_SYNTAX;
+        if (dtd->scaffold[dtd->scaffIndex[dtd->scaffLevel - 1]].type
+            != XML_CTYPE_MIXED) {
+          dtd->scaffold[dtd->scaffIndex[dtd->scaffLevel - 1]].type
+              = XML_CTYPE_CHOICE;
+          if (parser->m_elementDeclHandler)
+            handleDefault = XML_FALSE;
+        }
       }
       parser->m_groupConnector[parser->m_prologState.level] = ASCII_PIPE;
       break;
@@ -6660,11 +6685,8 @@ doProlog(XML_Parser parser, const ENCODING *enc, const char *s, const char *end,
           dtd->paramEntityRead = false;
           entity->open = true;
           entityTrackingOnOpen(parser, entity, __LINE__);
-          beforeHandler(parser);
-          const int status = parser->m_externalEntityRefHandler(
-              parser->m_externalEntityRefHandlerArg, NULL, entity->base,
-              entity->systemId, entity->publicId);
-          afterHandler(parser);
+          const int status
+              = callExternalEntityRefHandler(parser, /*context=*/NULL, entity);
           if (! status) {
             entityTrackingOnClose(parser, entity, __LINE__);
             entity->open = false;
@@ -6736,6 +6758,8 @@ doProlog(XML_Parser parser, const ENCODING *enc, const char *s, const char *end,
 
     case XML_ROLE_CONTENT_PCDATA:
       if (dtd->in_eldecl) {
+        if (dtd->scaffLevel == 0)
+          return XML_ERROR_SYNTAX;
         dtd->scaffold[dtd->scaffIndex[dtd->scaffLevel - 1]].type
             = XML_CTYPE_MIXED;
         if (parser->m_elementDeclHandler)
@@ -6799,10 +6823,12 @@ doProlog(XML_Parser parser, const ENCODING *enc, const char *s, const char *end,
       if (dtd->in_eldecl) {
         if (parser->m_elementDeclHandler)
           handleDefault = XML_FALSE;
+        if (dtd->scaffLevel == 0)
+          return XML_ERROR_SYNTAX;
         dtd->scaffLevel--;
         dtd->scaffold[dtd->scaffIndex[dtd->scaffLevel]].quant = quant;
         if (dtd->scaffLevel == 0) {
-          if (! handleDefault) {
+          if (! handleDefault && dtd->scaffCount > 0) {
             XML_Content *model = build_model(parser);
             if (! model)
               return XML_ERROR_NO_MEMORY;
@@ -7914,11 +7940,8 @@ storeEntityValue(XML_Parser parser, const ENCODING *enc,
             dtd->paramEntityRead = false;
             entity->open = true;
             entityTrackingOnOpen(parser, entity, __LINE__);
-            beforeHandler(parser);
-            const int status = parser->m_externalEntityRefHandler(
-                parser->m_externalEntityRefHandlerArg, NULL, entity->base,
-                entity->systemId, entity->publicId);
-            afterHandler(parser);
+            const int status = callExternalEntityRefHandler(
+                parser, /*context=*/NULL, entity);
             if (! status) {
               entityTrackingOnClose(parser, entity, __LINE__);
               entity->open = false;
@@ -9534,6 +9557,8 @@ build_model(XML_Parser parser) {
   DTD *const dtd = parser->m_dtd; /* save one level of indirection */
   XML_Content *ret;
   XML_Char *str; /* the current string writing location */
+
+  assert(dtd->scaffCount > 0);
 
   /* Detect and prevent integer overflow.
    * The preprocessor guard addresses the "always false" warning

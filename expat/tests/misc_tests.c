@@ -1702,6 +1702,83 @@ START_TEST(test_misc_free_parent_with_subparsers) {
 }
 END_TEST
 
+static void XMLCALL
+onElementDeclFreeModel(void *userData, const XML_Char *name,
+                       XML_Content *model) {
+  UNUSED_P(name);
+  XML_Parser parser = userData;
+  XML_FreeContentModel(parser, model);
+}
+
+static int XMLCALL
+onExternalEntityUnfinishedParse(XML_Parser parser, const XML_Char *context,
+                                const XML_Char *base, const XML_Char *systemId,
+                                const XML_Char *publicId) {
+  UNUSED_P(base);
+  UNUSED_P(publicId);
+
+  const char *text;
+  XML_Bool isFinal;
+
+  const XML_Char one[] = {ASCII_o, ASCII_n, ASCII_e, '\0'};
+  const XML_Char two[] = {ASCII_t, ASCII_w, ASCII_o, '\0'};
+
+  if (xcscmp(systemId, one) == 0) {
+    text = "<!ENTITY % pe SYSTEM 'two'>\n<!ELEMENT a ((b %pe; ))>\n";
+    isFinal = XML_TRUE;
+  } else if (xcscmp(systemId, two) == 0) {
+    text = "<!ELEMENT x ";
+    // NOTE: This is a violation of contract, returning `XML_STATUS_OK`
+    //       requires a tried and successfully finished subparser parse
+    isFinal = XML_FALSE;
+  } else {
+    assert_true(0 && "should not get here");
+  }
+
+  XML_Parser subParser = XML_ExternalEntityParserCreate(parser, context, NULL);
+  assert_true(subParser != NULL);
+
+  const enum XML_Status st
+      = XML_Parse64(subParser, text, strlen(text), isFinal);
+  XML_ParserFree(subParser);
+
+  return (st == XML_STATUS_OK) ? XML_STATUS_OK : XML_STATUS_ERROR;
+}
+
+// This issue has been reported by multiple people without knowing
+// of each others' report:
+// - On 2026-09-24 by Bartłomiej Dmitruk of Striga.ai
+// - On 2026-10-12 by Thai Duong of Calif.io in collaboration with Anthropic
+// - On 2026-11-13 by Ion Tereshenko
+// - On 2026-12-04 by Myagmartseren (team Kheshig)
+// Thanks to all of you!
+START_TEST(test_misc_shared_dtd_robustness) {
+  const char *doc = "<!DOCTYPE doc SYSTEM 'one'>\n"
+                    "<doc/>";
+
+  XML_Parser parser = XML_ParserCreate(NULL);
+
+  XML_UseParserAsHandlerArg(parser);
+  XML_SetParamEntityParsing(parser, XML_PARAM_ENTITY_PARSING_ALWAYS);
+  XML_SetElementDeclHandler(parser, onElementDeclFreeModel);
+  XML_SetExternalEntityRefHandler(parser, onExternalEntityUnfinishedParse);
+
+#if defined(XML_DTD)
+  const enum XML_Error expectedError = XML_ERROR_EXTERNAL_ENTITY_HANDLING;
+#else
+  const enum XML_Error expectedError = XML_ERROR_NONE;
+#endif // defined(XML_STATUS)
+  const enum XML_Status expectedStatus
+      = ((expectedError == XML_ERROR_NONE) ? XML_STATUS_OK : XML_STATUS_ERROR);
+
+  assert_true(XML_Parse64(parser, doc, strlen(doc), /*isFinal=*/XML_TRUE)
+              == expectedStatus);
+  assert_true(XML_GetErrorCode(parser) == expectedError);
+
+  XML_ParserFree(parser);
+}
+END_TEST
+
 void
 make_miscellaneous_test_case(Suite *s) {
   TCase *tc_misc = tcase_create("miscellaneous tests");
@@ -1759,4 +1836,5 @@ make_miscellaneous_test_case(Suite *s) {
   tcase_add_test(tc_misc, test_misc_hash_salt_refused_after_parsing_finished);
   tcase_add_test(tc_misc, test_misc_reset_parent_with_subparsers);
   tcase_add_test(tc_misc, test_misc_free_parent_with_subparsers);
+  tcase_add_test(tc_misc, test_misc_shared_dtd_robustness);
 }
