@@ -619,6 +619,8 @@ static XML_Parser parserCreate(const XML_Char *encodingName,
 static void parserInit(XML_Parser parser, const XML_Char *encodingName,
                        bool isReset);
 
+static void parserFree(XML_Parser parser, bool unregisterFromParent);
+
 static void *internalGetBuffer64(XML_Parser parser, size_t len);
 
 #if XML_GE == 1
@@ -1931,6 +1933,11 @@ destroyBindings(BINDING *bindings, XML_Parser parser) {
 
 void XMLCALL
 XML_ParserFree(XML_Parser parser) {
+  parserFree(parser, /*unregister=*/true);
+}
+
+static void
+parserFree(XML_Parser parser, bool unregisterFromParent) {
   TAG *tagList;
   if (parser == NULL)
     return;
@@ -2013,7 +2020,7 @@ XML_ParserFree(XML_Parser parser) {
   FREE(parser, parser->m_unknownEncodingMem);
 
   // Unregister from the parent
-  if (parser->m_parentParser) {
+  if (parser->m_parentParser && unregisterFromParent) {
     unregisterSubParserFrom(parser->m_parentParser, parser);
   }
 
