@@ -1493,6 +1493,7 @@ parserCreate(const XML_Char *encodingName,
 
   poolInit(&parser->m_tempPool, parser);
   poolInit(&parser->m_temp2Pool, parser);
+
   parserInit(parser, encodingName, /*isReset=*/false);
   const bool parserInitFailed
       = (encodingName && ! parser->m_protocolEncodingName);
