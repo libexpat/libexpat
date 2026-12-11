@@ -1534,11 +1534,8 @@ parserCreate(const XML_Char *encodingName,
   const bool parserInitFailed
       = (encodingName && ! parser->m_protocolEncodingName);
 
-  bool registrationFailed = false;
-  if (parentParser) {
-    if (! registerSubParserTo(parentParser, parser))
-      registrationFailed = true;
-  }
+  const bool registrationFailed
+      = (parentParser && ! registerSubParserTo(parentParser, parser));
 
   if (parserInitFailed || registrationFailed) {
     if (dtd) {
