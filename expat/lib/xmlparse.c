@@ -1494,13 +1494,15 @@ parserCreate(const XML_Char *encodingName,
   poolInit(&parser->m_tempPool, parser);
   poolInit(&parser->m_temp2Pool, parser);
   parserInit(parser, encodingName, /*isReset=*/false);
+  const bool parserInitFailed
+      = (encodingName && ! parser->m_protocolEncodingName);
 
   // NOTE: Registering as a subparser with the parent needs to be done
   //       before any clean-up code that is calling `XML_ParserFree`.
   if (parentParser)
     registerSubParserTo(parentParser, parser);
 
-  if (encodingName && ! parser->m_protocolEncodingName) {
+  if (parserInitFailed) {
     if (dtd) {
       // We need to stop the upcoming call to XML_ParserFree from happily
       // destroying parser->m_dtd because the DTD is shared with the parent
