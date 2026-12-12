@@ -575,6 +575,7 @@ static const XML_Char *getContext(XML_Parser parser);
 static XML_Bool setContext(XML_Parser parser, const XML_Char *context);
 
 static void normalizePublicId(XML_Char *s);
+static void normalizeSystemId(XML_Char *s);
 
 static DTD *dtdCreate(XML_Parser parser);
 /* do not call if m_parentParser != NULL */
@@ -6249,11 +6250,13 @@ doProlog(XML_Parser parser, const ENCODING *enc, const char *s, const char *end,
 #endif /* XML_DTD */
       dtd->hasParamEntityRefs = XML_TRUE;
       if (parser->m_startDoctypeDeclHandler) {
-        parser->m_doctypeSysid = poolStoreString(&parser->m_tempPool, enc,
-                                                 s + enc->minBytesPerChar,
-                                                 next - enc->minBytesPerChar);
-        if (parser->m_doctypeSysid == NULL)
+        XML_Char *systemId = poolStoreString(&parser->m_tempPool, enc,
+                                             s + enc->minBytesPerChar,
+                                             next - enc->minBytesPerChar);
+        if (systemId == NULL)
           return XML_ERROR_NO_MEMORY;
+        normalizeSystemId(systemId);
+        parser->m_doctypeSysid = systemId;
         poolFinish(&parser->m_tempPool);
         handleDefault = XML_FALSE;
       }
@@ -6288,11 +6291,13 @@ doProlog(XML_Parser parser, const ENCODING *enc, const char *s, const char *end,
       EXPAT_FALLTHROUGH;
     case XML_ROLE_ENTITY_SYSTEM_ID:
       if (dtd->keepProcessing && parser->m_declEntity) {
-        parser->m_declEntity->systemId
+        XML_Char *systemId
             = poolStoreString(&dtd->pool, enc, s + enc->minBytesPerChar,
                               next - enc->minBytesPerChar);
-        if (! parser->m_declEntity->systemId)
+        if (! systemId)
           return XML_ERROR_NO_MEMORY;
+        normalizeSystemId(systemId);
+        parser->m_declEntity->systemId = systemId;
         parser->m_declEntity->base = parser->m_curBase;
         poolFinish(&dtd->pool);
         /* Don't suppress the default handler if we fell through from
@@ -6461,11 +6466,12 @@ doProlog(XML_Parser parser, const ENCODING *enc, const char *s, const char *end,
       break;
     case XML_ROLE_NOTATION_SYSTEM_ID:
       if (parser->m_declNotationName && parser->m_notationDeclHandler) {
-        const XML_Char *systemId = poolStoreString(&parser->m_tempPool, enc,
-                                                   s + enc->minBytesPerChar,
-                                                   next - enc->minBytesPerChar);
+        XML_Char *systemId = poolStoreString(&parser->m_tempPool, enc,
+                                             s + enc->minBytesPerChar,
+                                             next - enc->minBytesPerChar);
         if (! systemId)
           return XML_ERROR_NO_MEMORY;
+        normalizeSystemId(systemId);
         *eventEndPP = s;
         beforeHandler(parser);
         parser->m_notationDeclHandler(
@@ -8650,6 +8656,21 @@ normalizePublicId(XML_Char *publicId) {
   if (p != publicId && p[-1] == 0x20)
     --p;
   *p = XML_T('\0');
+}
+
+static void
+normalizeSystemId(XML_Char *systemId) {
+  XML_Char *dest = systemId;
+  for (XML_Char *src = systemId; *src; src++) {
+    if (*src == 0xD) {
+      *dest++ = 0xA;
+      if (src[1] == 0xA)
+        src++;
+    } else {
+      *dest++ = *src;
+    }
+  }
+  *dest = XML_T('\0');
 }
 
 static DTD *
