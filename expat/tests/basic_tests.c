@@ -4625,6 +4625,70 @@ START_TEST(test_public_notation_no_sysid) {
 }
 END_TEST
 
+#if XML_GE == 1
+static void XMLCALL
+check_doctype_system_id(void *userData, const XML_Char *name,
+                        const XML_Char *sysid, const XML_Char *pubid,
+                        int hasInternalSubset) {
+  int *seen = (int *)userData;
+  UNUSED_P(name);
+  UNUSED_P(pubid);
+  UNUSED_P(hasInternalSubset);
+  if (sysid == NULL || xcscmp(sysid, XCS("a\nb\nc\n")) != 0)
+    fail("DOCTYPE system ID was not normalized");
+  seen[0]++;
+}
+
+static void XMLCALL
+check_entity_system_id(void *userData, const XML_Char *entityName,
+                       int isParameterEntity, const XML_Char *value,
+                       int valueLength, const XML_Char *base,
+                       const XML_Char *systemId, const XML_Char *publicId,
+                       const XML_Char *notationName) {
+  int *seen = (int *)userData;
+  UNUSED_P(entityName);
+  UNUSED_P(isParameterEntity);
+  UNUSED_P(value);
+  UNUSED_P(valueLength);
+  UNUSED_P(base);
+  UNUSED_P(publicId);
+  UNUSED_P(notationName);
+  if (systemId == NULL || xcscmp(systemId, XCS("a\nb\nc\n")) != 0)
+    fail("Entity system ID was not normalized");
+  seen[1]++;
+}
+
+static void XMLCALL
+check_notation_system_id(void *userData, const XML_Char *notationName,
+                         const XML_Char *base, const XML_Char *systemId,
+                         const XML_Char *publicId) {
+  int *seen = (int *)userData;
+  UNUSED_P(notationName);
+  UNUSED_P(base);
+  UNUSED_P(publicId);
+  if (systemId == NULL || xcscmp(systemId, XCS("a\nb\nc\n")) != 0)
+    fail("Notation system ID was not normalized");
+  seen[2]++;
+}
+
+START_TEST(test_system_id_newline_normalization) {
+  const char *text = "<!DOCTYPE d SYSTEM 'a\r\nb\rc\n' ["
+                     "<!ENTITY e SYSTEM 'a\r\nb\rc\n'>"
+                     "<!NOTATION n SYSTEM 'a\r\nb\rc\n'>]><d/>";
+  int seen[3] = {0, 0, 0};
+  XML_SetUserData(g_parser, seen);
+  XML_SetStartDoctypeDeclHandler(g_parser, check_doctype_system_id);
+  XML_SetEntityDeclHandler(g_parser, check_entity_system_id);
+  XML_SetNotationDeclHandler(g_parser, check_notation_system_id);
+  if (XML_Parse_SINGLE_BYTES(g_parser, text, (int)strlen(text), XML_TRUE)
+      == XML_STATUS_ERROR)
+    xml_failure(g_parser);
+  if (seen[0] != 1 || seen[1] != 1 || seen[2] != 1)
+    fail("Expected all three system ID handlers to run once");
+}
+END_TEST
+#endif /* XML_GE == 1 */
+
 START_TEST(test_nested_groups) {
   const char *text
       = "<!DOCTYPE doc [\n"
@@ -7879,6 +7943,7 @@ make_basic_test_case(Suite *s) {
   tcase_add_test(tc_basic, test_predefined_entity_redefinition);
   tcase_add_test__ifdef_xml_dtd(tc_basic, test_dtd_stop_processing);
   tcase_add_test(tc_basic, test_public_notation_no_sysid);
+  tcase_add_test__if_xml_ge(tc_basic, test_system_id_newline_normalization);
   tcase_add_test(tc_basic, test_nested_groups);
   tcase_add_test(tc_basic, test_group_choice);
   tcase_add_test(tc_basic, test_standalone_parameter_entity);
