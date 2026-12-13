@@ -725,6 +725,14 @@ const
 unsigned int g_bytesScanned = 0; // used for testing only
 #endif
 
+typedef struct parser_plus_links ParserPlusLinks;
+
+struct parser_plus_links {
+  XML_Parser parser;
+  struct parser_plus_links *prev;
+  struct parser_plus_links *next;
+};
+
 struct XML_ParserStruct {
   /* The first member must be m_userData so that the XML_GetUserData
      macro works. */
@@ -831,8 +839,8 @@ struct XML_ParserStruct {
   size_t m_groupSize;
   XML_Char m_namespaceSeparator;
   XML_Parser m_parentParser;
-  size_t m_subParserCount;
-  XML_Parser *m_subParsers;
+  ParserPlusLinks *m_registrationWithParent;
+  ParserPlusLinks *m_subParsers;
   XML_ParsingStatus m_parsingStatus;
 #ifdef XML_DTD
   XML_Bool m_isParamEntity;
@@ -1322,20 +1330,22 @@ registerSubParserTo(XML_Parser parentParser, XML_Parser subParser) {
   assert(parentParser != NULL);
   assert(subParser != NULL);
   assert(subParser->m_parentParser == parentParser);
+  assert(subParser->m_registrationWithParent == NULL);
 
-  // Detect and prevent integer overflow
-  if (parentParser->m_subParserCount > SIZE_MAX / sizeof(XML_Parser) - 1)
+  // Insert a new single-linked list element at the front
+  ParserPlusLinks *const parserPlusLinks
+      = MALLOC(parentParser, sizeof(ParserPlusLinks));
+  if (! parserPlusLinks)
     return false;
+  parserPlusLinks->parser = subParser;
+  parserPlusLinks->prev = NULL;                       // i.e. new HEAD
+  parserPlusLinks->next = parentParser->m_subParsers; // NULL is okay
+  if (parentParser->m_subParsers)
+    parentParser->m_subParsers->prev = parserPlusLinks;
+  parentParser->m_subParsers = parserPlusLinks;
 
-  XML_Parser *const subParsers = REALLOC(
-      parentParser, parentParser->m_subParsers,
-      (parentParser->m_subParserCount + 1) * sizeof(XML_Parser /*pointers!*/));
-
-  if (! subParsers)
-    return false;
-
-  subParsers[parentParser->m_subParserCount++] = subParser;
-  parentParser->m_subParsers = subParsers;
+  // Cache location into the list to turn deletion effort from O(n) into O(1)
+  subParser->m_registrationWithParent = parserPlusLinks;
 
   return true;
 }
@@ -1345,29 +1355,22 @@ unregisterSubParserFrom(XML_Parser parentParser, XML_Parser subParser) {
   assert(parentParser != NULL);
   assert(subParser != NULL);
   assert(subParser->m_parentParser == parentParser);
-  assert(parentParser->m_subParserCount > 0);
+  assert(parentParser->m_subParsers != NULL);
+  assert(subParser->m_registrationWithParent != NULL);
 
-  bool found = false;
-  size_t i = 0;
+  ParserPlusLinks *const registration = subParser->m_registrationWithParent;
 
-  for (; i < parentParser->m_subParserCount; i++) {
-    if (parentParser->m_subParsers[i] == subParser) {
-      found = true;
-      break;
-    }
+  if (registration->next)
+    registration->next->prev = registration->prev; // NULL is okay
+
+  if (registration->prev)
+    registration->prev->next = registration->next; // NULL is okay
+  else {
+    parentParser->m_subParsers = registration->next; // NULL is okay
   }
-  assert(found);
 
-  // Avoid a gap in the array once
-  for (size_t j = i; j < parentParser->m_subParserCount - 1; j++) {
-    parentParser->m_subParsers[j] = parentParser->m_subParsers[j + 1];
-  }
-  parentParser->m_subParsers[--parentParser->m_subParserCount] = NULL;
-
-  if (! parentParser->m_subParserCount) {
-    FREE(parentParser, parentParser->m_subParsers);
-    parentParser->m_subParsers = NULL;
-  }
+  FREE(parentParser, subParser->m_registrationWithParent);
+  subParser->m_registrationWithParent = NULL;
 }
 
 XML_Parser XMLCALL
@@ -1440,8 +1443,8 @@ parserCreate(const XML_Char *encodingName,
     return parser;
 
   parser->m_parentParser = parentParser;
+  parser->m_registrationWithParent = NULL;
   parser->m_subParsers = NULL;
-  parser->m_subParserCount = 0;
 
 #if XML_GE == 1
   // Initialize .m_alloc_tracker
@@ -1693,7 +1696,7 @@ XML_ParserReset(XML_Parser parser, const XML_Char *encodingName) {
   TAG *tStk;
 
   if ((parser == NULL) || isCalledFromInsideHandler(parser)
-      || parser->m_subParserCount > 0)
+      || parser->m_subParsers)
     return XML_FALSE;
 
   if (parser->m_parentParser)
@@ -1926,8 +1929,8 @@ XML_ExternalEntityParserCreate(XML_Parser oldParser, const XML_Char *context,
   parser->m_hash_secret_salt_128 = oldhash_secret_salt_128;
   parser->m_hash_secret_salt_set = oldhash_secret_salt_set;
   parser->m_reparseDeferralEnabled = oldReparseDeferralEnabled;
-  // NOTE: `m_parentParser` and `m_subParserCount` are initialized by the call
-  //        to `parserCreate` above.
+  // NOTE: `m_parentParser`, `m_registrationWithParent` and `m_subParsers`
+  //        are initialized by the call to `parserCreate` above.
 #ifdef XML_DTD
   parser->m_paramEntityParsing = oldParamEntityParsing;
   parser->m_prologState.inEntityValue = oldInEntityValue;
@@ -1978,7 +1981,7 @@ parserFree(XML_Parser parser, bool unregisterFromParent) {
   TAG *tagList;
   if (parser == NULL)
     return;
-  if (isCalledFromInsideHandler(parser) || parser->m_subParserCount > 0)
+  if (isCalledFromInsideHandler(parser) || parser->m_subParsers)
     // Prevent a crash at the cost of leaking memory (by not freeing the
     // parser). The public API has no error channel for this case.
     return;
