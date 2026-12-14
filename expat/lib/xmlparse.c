@@ -619,6 +619,8 @@ static XML_Parser parserCreate(const XML_Char *encodingName,
 static void parserInit(XML_Parser parser, const XML_Char *encodingName,
                        bool isReset);
 
+static void parserFree(XML_Parser parser, bool unregisterFromParent);
+
 static void *internalGetBuffer64(XML_Parser parser, size_t len);
 
 #if XML_GE == 1
@@ -722,6 +724,14 @@ const
 #if defined(XML_TESTING)
 unsigned int g_bytesScanned = 0; // used for testing only
 #endif
+
+typedef struct parser_plus_links ParserPlusLinks;
+
+struct parser_plus_links {
+  XML_Parser parser;
+  struct parser_plus_links *prev;
+  struct parser_plus_links *next;
+};
 
 struct XML_ParserStruct {
   /* The first member must be m_userData so that the XML_GetUserData
@@ -829,7 +839,8 @@ struct XML_ParserStruct {
   size_t m_groupSize;
   XML_Char m_namespaceSeparator;
   XML_Parser m_parentParser;
-  size_t m_subParserCount;
+  ParserPlusLinks *m_registrationWithParent;
+  ParserPlusLinks *m_subParsers;
   XML_ParsingStatus m_parsingStatus;
 #ifdef XML_DTD
   XML_Bool m_isParamEntity;
@@ -1314,6 +1325,54 @@ startParsing(XML_Parser parser) {
   return XML_TRUE;
 }
 
+static bool
+registerSubParserTo(XML_Parser parentParser, XML_Parser subParser) {
+  assert(parentParser != NULL);
+  assert(subParser != NULL);
+  assert(subParser->m_parentParser == parentParser);
+  assert(subParser->m_registrationWithParent == NULL);
+
+  // Insert a new single-linked list element at the front
+  ParserPlusLinks *const parserPlusLinks
+      = MALLOC(parentParser, sizeof(ParserPlusLinks));
+  if (! parserPlusLinks)
+    return false;
+  parserPlusLinks->parser = subParser;
+  parserPlusLinks->prev = NULL;                       // i.e. new HEAD
+  parserPlusLinks->next = parentParser->m_subParsers; // NULL is okay
+  if (parentParser->m_subParsers)
+    parentParser->m_subParsers->prev = parserPlusLinks;
+  parentParser->m_subParsers = parserPlusLinks;
+
+  // Cache location into the list to turn deletion effort from O(n) into O(1)
+  subParser->m_registrationWithParent = parserPlusLinks;
+
+  return true;
+}
+
+static void
+unregisterSubParserFrom(XML_Parser parentParser, XML_Parser subParser) {
+  assert(parentParser != NULL);
+  assert(subParser != NULL);
+  assert(subParser->m_parentParser == parentParser);
+  assert(parentParser->m_subParsers != NULL);
+  assert(subParser->m_registrationWithParent != NULL);
+
+  ParserPlusLinks *const registration = subParser->m_registrationWithParent;
+
+  if (registration->next)
+    registration->next->prev = registration->prev; // NULL is okay
+
+  if (registration->prev)
+    registration->prev->next = registration->next; // NULL is okay
+  else {
+    parentParser->m_subParsers = registration->next; // NULL is okay
+  }
+
+  FREE(parentParser, subParser->m_registrationWithParent);
+  subParser->m_registrationWithParent = NULL;
+}
+
 XML_Parser XMLCALL
 XML_ParserCreate_MM(const XML_Char *encodingName,
                     const XML_Memory_Handling_Suite *memsuite,
@@ -1384,7 +1443,8 @@ parserCreate(const XML_Char *encodingName,
     return parser;
 
   parser->m_parentParser = parentParser;
-  parser->m_subParserCount = 0;
+  parser->m_registrationWithParent = NULL;
+  parser->m_subParsers = NULL;
 
 #if XML_GE == 1
   // Initialize .m_alloc_tracker
@@ -1472,15 +1532,15 @@ parserCreate(const XML_Char *encodingName,
 
   poolInit(&parser->m_tempPool, parser);
   poolInit(&parser->m_temp2Pool, parser);
+
   parserInit(parser, encodingName, /*isReset=*/false);
+  const bool parserInitFailed
+      = (encodingName && ! parser->m_protocolEncodingName);
 
-  // Register as a subparser with the parent
-  // NOTE: This needs to be done before any clean-up code that is calling
-  //       `XML_ParserFree`.
-  if (parentParser)
-    parentParser->m_subParserCount++;
+  const bool registrationFailed
+      = (parentParser && ! registerSubParserTo(parentParser, parser));
 
-  if (encodingName && ! parser->m_protocolEncodingName) {
+  if (parserInitFailed || registrationFailed) {
     if (dtd) {
       // We need to stop the upcoming call to XML_ParserFree from happily
       // destroying parser->m_dtd because the DTD is shared with the parent
@@ -1489,7 +1549,7 @@ parserCreate(const XML_Char *encodingName,
       // XML_TRUE only later in XML_ExternalEntityParserCreate (or not at all).
       parser->m_dtd = NULL;
     }
-    XML_ParserFree(parser);
+    parserFree(parser, /*unregisterFromParent=*/! registrationFailed);
     return NULL;
   }
 
@@ -1636,7 +1696,7 @@ XML_ParserReset(XML_Parser parser, const XML_Char *encodingName) {
   TAG *tStk;
 
   if ((parser == NULL) || isCalledFromInsideHandler(parser)
-      || parser->m_subParserCount > 0)
+      || parser->m_subParsers)
     return XML_FALSE;
 
   if (parser->m_parentParser)
@@ -1869,8 +1929,8 @@ XML_ExternalEntityParserCreate(XML_Parser oldParser, const XML_Char *context,
   parser->m_hash_secret_salt_128 = oldhash_secret_salt_128;
   parser->m_hash_secret_salt_set = oldhash_secret_salt_set;
   parser->m_reparseDeferralEnabled = oldReparseDeferralEnabled;
-  // NOTE: `m_parentParser` and `m_subParserCount` are initialized by the call
-  //        to `parserCreate` above.
+  // NOTE: `m_parentParser`, `m_registrationWithParent` and `m_subParsers`
+  //        are initialized by the call to `parserCreate` above.
 #ifdef XML_DTD
   parser->m_paramEntityParsing = oldParamEntityParsing;
   parser->m_prologState.inEntityValue = oldInEntityValue;
@@ -1913,10 +1973,15 @@ destroyBindings(BINDING *bindings, XML_Parser parser) {
 
 void XMLCALL
 XML_ParserFree(XML_Parser parser) {
+  parserFree(parser, /*unregister=*/true);
+}
+
+static void
+parserFree(XML_Parser parser, bool unregisterFromParent) {
   TAG *tagList;
   if (parser == NULL)
     return;
-  if (isCalledFromInsideHandler(parser) || parser->m_subParserCount > 0)
+  if (isCalledFromInsideHandler(parser) || parser->m_subParsers)
     // Prevent a crash at the cost of leaking memory (by not freeing the
     // parser). The public API has no error channel for this case.
     return;
@@ -1995,9 +2060,8 @@ XML_ParserFree(XML_Parser parser) {
   FREE(parser, parser->m_unknownEncodingMem);
 
   // Unregister from the parent
-  if (parser->m_parentParser) {
-    assert(parser->m_parentParser->m_subParserCount > 0);
-    parser->m_parentParser->m_subParserCount--;
+  if (parser->m_parentParser && unregisterFromParent) {
+    unregisterSubParserFrom(parser->m_parentParser, parser);
   }
 
   FREE(parser, parser);
