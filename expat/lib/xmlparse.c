@@ -6880,6 +6880,9 @@ doProlog(XML_Parser parser, const ENCODING *enc, const char *s, const char *end,
       /* Element declaration stuff */
 
     case XML_ROLE_ELEMENT_NAME:
+      // NOTE: `<!ELEMENT ...>` does not nest
+      if (dtd->in_eldecl)
+        return XML_ERROR_SYNTAX;
       if (parser->m_elementDeclHandler) {
         parser->m_declElementType = getElementType(parser, enc, s, next);
         if (! parser->m_declElementType)
