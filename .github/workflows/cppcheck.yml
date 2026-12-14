@@ -53,7 +53,7 @@ jobs:
 
     - name: Build and install Cppcheck (less than 2 minutes)
       run: |
-        commit=a436ca35ed1887bee789765122b65ed2d7a7e045  # 2.22.0
+        commit=a49ebecab666e1a8db3341277cb72edaff372d60  # 2.23.0
 
         cmake_args=(
             -G Ninja  # for faster builds
