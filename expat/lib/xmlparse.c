@@ -2429,6 +2429,89 @@ XML_SetHashSalt16Bytes(XML_Parser parser, const uint8_t entropy[16]) {
   return XML_TRUE;
 }
 
+// For a given parser `givenParser`, try to find whether there are any parsers
+// that are "in the same family", share the parent directly or indirectly, share
+// the DTD, and are in the middle of parsing. We're asking this question to be
+// sure that we can start parsing on `givenParser` without risk of breaking the
+// shared DTD.
+// The function leans towards `true` for its return value, meaning that it only
+// returns `false` if it is sure that it saw everything that it needed to see.
+// Even in an out-of-memory situation, `true` is returned.
+static bool
+isAnyParserSharingTheDtdBusy(XML_Parser givenParser) {
+  assert(givenParser != NULL);
+
+  // Is this parser worthy of a closer look?
+  if (givenParser->m_dtd == NULL || givenParser->m_parentParser == NULL
+      || (givenParser->m_registrationWithParent->prev == NULL
+          && givenParser->m_registrationWithParent->next == NULL))
+    return false;
+
+  // Create a queue and initialize it
+  ParserPlusLinks *const initTask
+      = MALLOC(givenParser, sizeof(ParserPlusLinks));
+  if (! initTask)
+    return true;
+  initTask->parser = givenParser->m_parentParser;
+  initTask->prev = NULL;
+  initTask->next = NULL;
+  ParserPlusLinks *queueHead = initTask;
+  ParserPlusLinks *queueTail = initTask;
+
+  // Use the queue to do a breadth-first search (over a tree)
+  bool result = true;
+  while (queueHead) {
+    // Drop item off the queue
+    ParserPlusLinks *const task = queueHead;
+    const XML_Parser currentParser = task->parser;
+    if (queueHead->next)
+      queueHead->next->prev = NULL;
+    queueHead = queueHead->next;
+    if (! queueHead)
+      queueTail = NULL;
+    FREE(givenParser, task);
+
+    // Inspect this parser for being active and sharing a DTD
+    if (currentParser != givenParser
+        && currentParser != givenParser->m_parentParser
+        && (uintptr_t)currentParser->m_dtd == (uintptr_t)givenParser->m_dtd
+        && parserBusy(currentParser)) {
+      // An active parser was found, we can save looking for more
+      goto clean_queue;
+    }
+
+    // Push subparsers onto the queue
+    for (ParserPlusLinks *walker = currentParser->m_subParsers; walker;
+         walker = walker->next) {
+      ParserPlusLinks *const newTask
+          = MALLOC(givenParser, sizeof(ParserPlusLinks));
+      if (! newTask)
+        goto clean_queue;
+      if (! queueHead)
+        queueHead = newTask;
+      newTask->parser = walker->parser;
+      newTask->prev = queueTail;
+      newTask->next = NULL;
+      if (queueTail)
+        queueTail->next = newTask;
+      queueTail = newTask;
+    }
+  }
+
+  // We proceseds the whole queue without finding any active shared-DTD parsers
+  result = false;
+
+clean_queue:
+  // Wind down the queue
+  for (ParserPlusLinks *walker = queueHead; walker;) {
+    ParserPlusLinks *nextBackup = walker->next;
+    FREE(givenParser, walker);
+    walker = nextBackup;
+  }
+
+  return result;
+}
+
 static bool
 isInsideEntity(XML_Parser parser) {
   return parser->m_openInternalEntities || parser->m_openAttributeEntities
@@ -2464,6 +2547,10 @@ XML_Parse64(XML_Parser parser, const char *s, size_t len, XML_Bool isFinal) {
     parser->m_errorCode = XML_ERROR_FINISHED;
     return XML_STATUS_ERROR;
   case XML_INITIALIZED:
+    if (isAnyParserSharingTheDtdBusy(parser)) {
+      parser->m_errorCode = XML_ERROR_NOT_SAFE_TO_START;
+      return XML_STATUS_ERROR;
+    }
     if (parser->m_parentParser == NULL && ! startParsing(parser)) {
       parser->m_errorCode = XML_ERROR_NO_MEMORY;
       return XML_STATUS_ERROR;
@@ -2727,6 +2814,11 @@ XML_ParseBuffer64(XML_Parser parser, size_t len, XML_Bool isFinal) {
     /* Has someone called XML_GetBuffer successfully before? */
     if (! parser->m_bufferPtr) {
       parser->m_errorCode = XML_ERROR_NO_BUFFER;
+      return XML_STATUS_ERROR;
+    }
+
+    if (isAnyParserSharingTheDtdBusy(parser)) {
+      parser->m_errorCode = XML_ERROR_NOT_SAFE_TO_START;
       return XML_STATUS_ERROR;
     }
 
@@ -3327,6 +3419,9 @@ XML_ErrorString(enum XML_Error code) {
   /* Added in 2.6.4. */
   case XML_ERROR_NOT_STARTED:
     return XML_L("parser not started");
+  /* Added in 2.12.0. */
+  case XML_ERROR_NOT_SAFE_TO_START:
+    return XML_L("parser not safe to start");
   }
   return NULL;
 }

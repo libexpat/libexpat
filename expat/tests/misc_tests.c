@@ -164,7 +164,7 @@ START_TEST(test_misc_error_string_known_codes) {
   if (XML_ErrorString(XML_ERROR_NONE) != NULL)
     fail("XML_ERROR_NONE got a message");
 
-  for (int i = XML_ERROR_NO_MEMORY; i <= XML_ERROR_NOT_STARTED; i++) {
+  for (int i = XML_ERROR_NO_MEMORY; i <= XML_ERROR_NOT_SAFE_TO_START; i++) {
     set_subtest("error code %d", i);
     const XML_LChar *const message = XML_ErrorString((enum XML_Error)i);
     if (message == NULL)
