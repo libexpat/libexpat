@@ -84,6 +84,7 @@ Specific examples of things known to *not* be welcome:
   - conform to C99,
   - check returns from `malloc`/`realloc` for `NULL`,
   - not use recursion (when it can be controlled by user input),
+  - pair bugfixes with new dedicated unittests (to detect and avoid future regressions),
   - have integer overflow in mind,
   - have undefined behavior in mind, and
   - have security in mind in general.
@@ -93,7 +94,11 @@ Specific examples of things known to *not* be welcome:
   - adding something new,
   - doing a refactoring, or
   - adjusting whitespace.
-
+- Regarding unit tests:
+  - A good regression tests passes with the fix and fails without the fix.
+  - New unittests should not use `g_parser` as that runs the risk of cross-test interference.
+  - The default location for new tests should be `expat/tests/misc_tests.c` if there is no
+    good reason to pick one of the other `*_tests.c` files.
 
 # Providing feedback
 
