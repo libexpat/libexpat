@@ -1805,6 +1805,52 @@ START_TEST(test_misc_shared_dtd_robustness_linear) {
 }
 END_TEST
 
+// Based on an idea by Ion Tereshenko
+START_TEST(test_misc_shared_dtd_robustness_tree) {
+  // Speed things up, the test does not use `XML_Parser`.
+  if (g_chunkSize != 0
+#if defined(XML_TESTING)
+      || g_reparseDeferralEnabledDefault
+#endif
+  )
+    return;
+
+  const bool bools[] = {false, true};
+  for (size_t i = 0; i < sizeof(bools) / sizeof(bools[0]); i++) {
+    XML_Parser p1 = XML_ParserCreate(NULL);
+    assert_true(p1 != NULL);
+#if defined(XML_DTD)
+    XML_Parser p12 = XML_ExternalEntityParserCreate(p1, NULL, NULL);
+    assert_true(p12 != NULL);
+    XML_Parser p13 = XML_ExternalEntityParserCreate(p1, NULL, NULL);
+    assert_true(p13 != NULL);
+
+    // The second parse on `p13` cannot start parsing because they share the
+    // DTD with `p12` (and also `p1`).
+    const bool useBuffer = bools[i];
+    if (useBuffer) {
+      assert_true(XML_GetBuffer64(p12, 1) != NULL);
+      assert_true(XML_GetBuffer64(p13, 1) != NULL);
+      assert_true(XML_ParseBuffer64(p12, 0, /*isFinal*/ XML_FALSE)
+                  == XML_STATUS_OK);
+      assert_true(XML_ParseBuffer64(p13, 0, /*isFinal*/ XML_FALSE)
+                  == XML_STATUS_ERROR);
+    } else {
+      assert_true(XML_Parse64(p12, "", 0, /*isFinal*/ XML_FALSE)
+                  == XML_STATUS_OK);
+      assert_true(XML_Parse64(p13, "", 0, /*isFinal*/ XML_FALSE)
+                  == XML_STATUS_ERROR);
+    }
+    assert_true(XML_GetErrorCode(p13) == XML_ERROR_NOT_SAFE_TO_START);
+
+    XML_ParserFree(p13);
+    XML_ParserFree(p12);
+#endif
+    XML_ParserFree(p1);
+  }
+}
+END_TEST
+
 void
 make_miscellaneous_test_case(Suite *s) {
   TCase *tc_misc = tcase_create("miscellaneous tests");
@@ -1863,4 +1909,5 @@ make_miscellaneous_test_case(Suite *s) {
   tcase_add_test(tc_misc, test_misc_reset_parent_with_subparsers);
   tcase_add_test(tc_misc, test_misc_free_parent_with_subparsers);
   tcase_add_test(tc_misc, test_misc_shared_dtd_robustness_linear);
+  tcase_add_test(tc_misc, test_misc_shared_dtd_robustness_tree);
 }
