@@ -101,6 +101,13 @@ Specific examples of things known to *not* be welcome:
   - The default location for new tests should be `expat/tests/misc_tests.c` if there is no
     good reason to pick one of the other `*_tests.c` files.
 
+
+# Resources
+
+- Issues can be found at https://github.com/libexpat/libexpat/issues .
+- Pull requests can be found at https://github.com/libexpat/libexpat/pulls .
+
+
 # Providing feedback
 
 Thanks for your interest and attention! :+1:
