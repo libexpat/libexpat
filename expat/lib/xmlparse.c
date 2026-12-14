@@ -6887,11 +6887,11 @@ doProlog(XML_Parser parser, const ENCODING *enc, const char *s, const char *end,
         parser->m_declElementType = getElementType(parser, enc, s, next);
         if (! parser->m_declElementType)
           return XML_ERROR_NO_MEMORY;
-        dtd->scaffLevel = 0;
-        dtd->scaffCount = 0;
-        dtd->in_eldecl = true;
         handleDefault = XML_FALSE;
       }
+      dtd->scaffLevel = 0;
+      dtd->scaffCount = 0;
+      dtd->in_eldecl = true;
       break;
 
     case XML_ROLE_CONTENT_ANY:
