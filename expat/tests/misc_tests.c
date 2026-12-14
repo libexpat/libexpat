@@ -1851,6 +1851,85 @@ START_TEST(test_misc_shared_dtd_robustness_tree) {
 }
 END_TEST
 
+// Idea by Myagmartseren (team Kheshig)
+static int
+feedExternalEntityText(XML_Parser parser, const XML_Char *context,
+                       const XML_Char *base, const XML_Char *systemId,
+                       const XML_Char *publicId) {
+  assert_true(parser != NULL);
+  UNUSED_P(context);
+  UNUSED_P(base);
+  UNUSED_P(systemId);
+  UNUSED_P(publicId);
+
+  XML_Parser subParser = XML_ExternalEntityParserCreate(parser, context, NULL);
+  assert_true(subParser != NULL);
+
+  const XML_Char one[] = {ASCII_o, ASCII_n, ASCII_e, '\0'};
+  const XML_Char two[] = {ASCII_t, ASCII_w, ASCII_o, '\0'};
+
+  const char *doc = NULL;
+  if (xcscmp(systemId, one) == 0) {
+    doc = "<!ENTITY % pe SYSTEM 'two'>\n"
+          "<!ELEMENT e (%pe; a)>\n";
+  } else if (xcscmp(systemId, two) == 0) {
+    doc = "<!ELEMENT x (b,c)>\n";
+    XML_SetElementDeclHandler(subParser, NULL);
+  } else {
+    assert_true(0 && "bad system ID");
+  }
+
+  enum XML_Status status
+      = XML_Parse64(subParser, doc, strlen(doc), /*isFinal*/ XML_TRUE);
+  assert_true(status == XML_STATUS_OK || status == XML_STATUS_ERROR);
+
+  XML_ParserFree(subParser);
+
+  return status;
+}
+
+static void
+freeElementModel(void *userData, const XML_Char *name, XML_Content *model) {
+  UNUSED_P(name);
+  XML_Parser parser = userData;
+  XML_FreeContentModel(parser, model);
+}
+
+START_TEST(test_misc_nested_element_false_positive) {
+  // Speed things up, the test does not use `XML_Parser`.
+  if (g_chunkSize != 0
+#if defined(XML_TESTING)
+      || g_reparseDeferralEnabledDefault
+#endif
+  )
+    return;
+
+  XML_Parser parser = XML_ParserCreate(NULL);
+
+  const char *const mainDoc = "<!DOCTYPE doc SYSTEM 'one'>\n<doc/>";
+
+  XML_SetUserData(parser, parser);
+  XML_SetParamEntityParsing(parser, XML_PARAM_ENTITY_PARSING_ALWAYS);
+  XML_SetExternalEntityRefHandler(parser, feedExternalEntityText);
+  XML_SetElementDeclHandler(parser, freeElementModel);
+
+#if defined(XML_DTD)
+  const enum XML_Error expectedError = XML_ERROR_EXTERNAL_ENTITY_HANDLING;
+#else
+  const enum XML_Error expectedError = XML_ERROR_NONE;
+#endif
+  const enum XML_Status expectedStatus
+      = ((expectedError == XML_ERROR_NONE) ? XML_STATUS_OK : XML_STATUS_ERROR);
+
+  assert_true(
+      XML_Parse64(parser, mainDoc, strlen(mainDoc), /*isFinal*/ XML_TRUE)
+      == expectedStatus);
+  assert_true(XML_GetErrorCode(parser) == expectedError);
+
+  XML_ParserFree(parser);
+}
+END_TEST
+
 void
 make_miscellaneous_test_case(Suite *s) {
   TCase *tc_misc = tcase_create("miscellaneous tests");
@@ -1910,4 +1989,5 @@ make_miscellaneous_test_case(Suite *s) {
   tcase_add_test(tc_misc, test_misc_free_parent_with_subparsers);
   tcase_add_test(tc_misc, test_misc_shared_dtd_robustness_linear);
   tcase_add_test(tc_misc, test_misc_shared_dtd_robustness_tree);
+  tcase_add_test(tc_misc, test_misc_nested_element_false_positive);
 }
