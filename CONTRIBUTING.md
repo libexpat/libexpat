@@ -25,7 +25,7 @@ Expat is:
 - is [used in many places](https://libexpat.github.io/doc/users/),
   both in [hardware](https://libexpat.github.io/doc/users/#hardware)
   and in [software](https://libexpat.github.io/doc/users/),
-- implementing [XML 1.0 *Fourth* Edition](https://www.w3.org/TR/2006/REC-xml-20060816/),
+- implementing [XML 1.0 *Fifth* Edition](https://www.w3.org/TR/2008/REC-xml-20081126/),
 - targeting environments that are relevant today
   and/or up to 5 years into the past.
 
@@ -37,6 +37,7 @@ Pull requests will be most welcome when they:
 - are small,
 - are easy to review,
 - have low risk,
+- do not expose any non-public vulnerabilities,
 - have had GitHub Actions CI run and all-green already
   in your public fork repository,
 - help both you and the libexpat project :tada:
@@ -84,6 +85,7 @@ Specific examples of things known to *not* be welcome:
   - conform to C99,
   - check returns from `malloc`/`realloc` for `NULL`,
   - not use recursion (when it can be controlled by user input),
+  - pair bugfixes with new dedicated unittests (to detect and avoid future regressions),
   - have integer overflow in mind,
   - have undefined behavior in mind, and
   - have security in mind in general.
@@ -93,6 +95,17 @@ Specific examples of things known to *not* be welcome:
   - adding something new,
   - doing a refactoring, or
   - adjusting whitespace.
+- Regarding unit tests:
+  - A good regression tests passes with the fix and fails without the fix.
+  - New unittests should not use `g_parser` as that runs the risk of cross-test interference.
+  - The default location for new tests should be `expat/tests/misc_tests.c` if there is no
+    good reason to pick one of the other `*_tests.c` files.
+
+
+# Resources
+
+- Issues can be found at https://github.com/libexpat/libexpat/issues .
+- Pull requests can be found at https://github.com/libexpat/libexpat/pulls .
 
 
 # Providing feedback
