@@ -37,6 +37,7 @@ Pull requests will be most welcome when they:
 - are small,
 - are easy to review,
 - have low risk,
+- do not expose any non-public vulnerabilities,
 - have had GitHub Actions CI run and all-green already
   in your public fork repository,
 - help both you and the libexpat project :tada:
