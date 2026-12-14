@@ -52,9 +52,9 @@ jobs:
 
     - name: Install build dependencies
       env:
-        wasi_sdk_major: "34"
+        wasi_sdk_major: "35"
         wasi_sdk_minor: "0"
-        wasi_sdk_sha256sum: "09f37a478107bf30381e0d8922ac678ebe998de59e574f96830f08e520908d4a"
+        wasi_sdk_sha256sum: "29ed95916613a311b8ce018163974f00bbc681953a45461fd413242c308b1a1d"
       run: |-
         set -x -u
         wasi_sdk_deb="wasi-sdk-${wasi_sdk_major}.${wasi_sdk_minor}-$(uname -m)-linux.deb"
