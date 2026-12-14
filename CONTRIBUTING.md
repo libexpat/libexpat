@@ -25,7 +25,7 @@ Expat is:
 - is [used in many places](https://libexpat.github.io/doc/users/),
   both in [hardware](https://libexpat.github.io/doc/users/#hardware)
   and in [software](https://libexpat.github.io/doc/users/),
-- implementing [XML 1.0 *Fourth* Edition](https://www.w3.org/TR/2006/REC-xml-20060816/),
+- implementing [XML 1.0 *Fifth* Edition](https://www.w3.org/TR/2008/REC-xml-20081126/),
 - targeting environments that are relevant today
   and/or up to 5 years into the past.
 
