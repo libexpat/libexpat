@@ -172,6 +172,19 @@ resolveSystemId(const XML_Char *base, const XML_Char *systemId,
   return *toFree;
 }
 
+static void
+disableCopyHandlers(XML_Parser entParser) {
+  /* In copy mode (-c) the parent parser has handlers installed that echo
+     markup to the output file. XML_ExternalEntityParserCreate makes the
+     child parser inherit those handlers, which would splice the contents
+     of external DTDs and entities into the copied document. The child
+     only needs to parse (and validate) the entity. */
+  XML_SetDefaultHandler(entParser, NULL);
+  XML_SetElementHandler(entParser, NULL, NULL);
+  XML_SetCharacterDataHandler(entParser, NULL);
+  XML_SetProcessingInstructionHandler(entParser, NULL);
+}
+
 static int
 externalEntityRefFilemap(XML_Parser parser, const XML_Char *context,
                          const XML_Char *base, const XML_Char *systemId,
@@ -186,6 +199,7 @@ externalEntityRefFilemap(XML_Parser parser, const XML_Char *context,
   args.retPtr = &result;
   args.parser = entParser;
   filename = resolveSystemId(base, systemId, &s);
+  disableCopyHandlers(entParser);
   XML_SetBase(entParser, filename);
   filemapRes = filemap(filename, processFile, &args);
   switch (filemapRes) {
@@ -260,6 +274,7 @@ externalEntityRefStream(XML_Parser parser, const XML_Char *context,
   XML_Parser entParser = XML_ExternalEntityParserCreate(parser, context, 0);
   UNUSED_P(publicId);
   filename = resolveSystemId(base, systemId, &s);
+  disableCopyHandlers(entParser);
   XML_SetBase(entParser, filename);
   ret = processStream(filename, entParser);
   free(s);
