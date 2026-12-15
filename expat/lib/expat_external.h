@@ -139,6 +139,10 @@
 
 #  define XMLPARSEAPI(type) XMLIMPORT type XMLCALL
 
+#  if defined(XML_UNICODE_WCHAR_T)
+#    include <stddef.h> // for wchar_t
+#  endif
+
 #  ifdef __cplusplus
 extern "C" {
 #  endif
