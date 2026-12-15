@@ -251,7 +251,11 @@ __  __            _
 
 START_TEST(test_fifth_edition_utf8_encoding_helper) {
   // Speed things up, the test does not use `XML_Parser`.
-  if (g_chunkSize != 0 || g_reparseDeferralEnabledDefault)
+  if (g_chunkSize != 0
+#if defined(XML_TESTING)
+      || g_reparseDeferralEnabledDefault
+#endif
+  )
     return;
 
   uint8_t fiveBytes[5];
@@ -281,7 +285,11 @@ END_TEST
 
 START_TEST(test_fifth_edition_utf8_decoding_helper_lead_len) {
   // Speed things up, the test does not use `XML_Parser`.
-  if (g_chunkSize != 0 || g_reparseDeferralEnabledDefault)
+  if (g_chunkSize != 0
+#if defined(XML_TESTING)
+      || g_reparseDeferralEnabledDefault
+#endif
+  )
     return;
 
   struct TestCase {
@@ -323,7 +331,11 @@ END_TEST
 
 START_TEST(test_fifth_edition_utf8_decoding_helper_malformed_utf8) {
   // Speed things up, the test does not use `XML_Parser`.
-  if (g_chunkSize != 0 || g_reparseDeferralEnabledDefault)
+  if (g_chunkSize != 0
+#if defined(XML_TESTING)
+      || g_reparseDeferralEnabledDefault
+#endif
+  )
     return;
 
   struct TestCase {
@@ -367,7 +379,11 @@ END_TEST
 
 START_TEST(test_fifth_edition_utf16_encoding_helper) {
   // Speed things up, the test does not use `XML_Parser`.
-  if (g_chunkSize != 0 || g_reparseDeferralEnabledDefault)
+  if (g_chunkSize != 0
+#if defined(XML_TESTING)
+      || g_reparseDeferralEnabledDefault
+#endif
+  )
     return;
 
   uint8_t fiveBytes[5];
@@ -904,7 +920,11 @@ isNameCharacterFifth(unsigned codepoint) {
 
 START_TEST(test_fifth_edition_name_characters) {
   // Speed things up, the test does not use `XML_Parser`.
-  if (g_chunkSize != 0 || g_reparseDeferralEnabledDefault)
+  if (g_chunkSize != 0
+#if defined(XML_TESTING)
+      || g_reparseDeferralEnabledDefault
+#endif
+  )
     return;
 
   const bool bools[] = {false, true};

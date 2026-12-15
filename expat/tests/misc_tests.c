@@ -318,7 +318,11 @@ check_for_isolated_surrogates(void *userData, const XML_Char *s, int len) {
 // Idea by Cameron Sparks
 START_TEST(test_misc_utf16_no_trailing_high_surrogate) {
   // Speed things up
-  if (g_chunkSize != 0 || g_reparseDeferralEnabledDefault)
+  if (g_chunkSize != 0
+#if defined(XML_TESTING)
+      || g_reparseDeferralEnabledDefault
+#endif
+  )
     return;
 
   uint8_t buffer[10000];
@@ -376,19 +380,24 @@ START_TEST(test_misc_utf16le) {
 END_TEST
 
 START_TEST(test_misc_utf16_conversion) {
+#if defined(XML_TESTING) // functions XmlGet*Encoding* are not public API
   // Speed things up, the test does not use `XML_Parser`.
-  if (g_chunkSize != 0 || g_reparseDeferralEnabledDefault)
+  if (g_chunkSize != 0
+#  if defined(XML_TESTING)
+      || g_reparseDeferralEnabledDefault
+#  endif
+  )
     return;
 
-#if defined(XML_NS)
+#  if defined(XML_NS)
   const ENCODING *const utf16le = XmlGetUtf16LittleEndianEncodingNS();
   const ENCODING *const utf16be = XmlGetUtf16BigEndianEncodingNS();
   const ENCODING *const utf16native = XmlGetUtf16InternalEncodingNS();
-#else
+#  else
   const ENCODING *const utf16le = XmlGetUtf16LittleEndianEncoding();
   const ENCODING *const utf16be = XmlGetUtf16BigEndianEncoding();
   const ENCODING *const utf16native = XmlGetUtf16InternalEncoding();
-#endif
+#  endif
 
   const char *const eightBytesLittleEndian = "A\x00\x00\xd8\x00\xdc"
                                              "B\x00";
@@ -410,11 +419,11 @@ START_TEST(test_misc_utf16_conversion) {
       {utf16le, eightBytesLittleEndian},
       {utf16be, eightBytesBigEndian},
       {utf16native,
-#if BYTEORDER == 1234
+#  if BYTEORDER == 1234
        eightBytesLittleEndian
-#elif BYTEORDER == 4321
+#  elif BYTEORDER == 4321
        eightBytesBigEndian
-#endif
+#  endif
       },
   };
 
@@ -442,6 +451,7 @@ START_TEST(test_misc_utf16_conversion) {
       assert_true(actualBytesWritten == expectedBytesWritten);
     }
   }
+#endif
 }
 END_TEST
 
@@ -1463,7 +1473,11 @@ strict_aliasing_issues(int *x, long *y) {
 // `-fstrict-aliasing -Wstrict-aliasing=3` (in CI) proves the point.
 START_TEST(test_misc_no_proven_strict_aliasing) {
   // Speed up the test (because it does no parsing)
-  if (g_chunkSize != 0 || g_reparseDeferralEnabledDefault)
+  if (g_chunkSize != 0
+#if defined(XML_TESTING)
+      || g_reparseDeferralEnabledDefault
+#endif
+  )
     return;
 
   long l = 1;
@@ -1628,7 +1642,9 @@ START_TEST(test_misc_hash_salt_refused_after_parsing_finished) {
   assert_true(parser != NULL);
 
   assert_true(XML_SetHashSalt16Bytes(parser, entropy) == XML_TRUE);
+#if defined(XML_TESTING)
   assert_true(xmlSetHashSalt(parser, 123) == 1);
+#endif
 
   assert_true(XML_Parse(parser, doc, (int)strlen(doc), XML_TRUE)
               == XML_STATUS_OK);
@@ -1638,7 +1654,9 @@ START_TEST(test_misc_hash_salt_refused_after_parsing_finished) {
   assert_true(parsingStatus.parsing == XML_FINISHED);
 
   assert_true(XML_SetHashSalt16Bytes(parser, entropy) == XML_FALSE);
+#if defined(XML_TESTING)
   assert_true(xmlSetHashSalt(parser, 123) == 0);
+#endif
 
   XML_ParserFree(parser);
 }
@@ -1646,7 +1664,11 @@ END_TEST
 
 START_TEST(test_misc_reset_parent_with_subparsers) {
   // Speed up the test because it does no parsing
-  if (g_chunkSize != 0 || g_reparseDeferralEnabledDefault)
+  if (g_chunkSize != 0
+#if defined(XML_TESTING)
+      || g_reparseDeferralEnabledDefault
+#endif
+  )
     return;
 
   XML_Parser p1 = XML_ParserCreate(NULL);
@@ -1677,7 +1699,11 @@ END_TEST
 
 START_TEST(test_misc_free_parent_with_subparsers) {
   // Speed up the test because it does no parsing
-  if (g_chunkSize != 0 || g_reparseDeferralEnabledDefault)
+  if (g_chunkSize != 0
+#if defined(XML_TESTING)
+      || g_reparseDeferralEnabledDefault
+#endif
+  )
     return;
 
   XML_Parser p1 = XML_ParserCreate(NULL);

@@ -33,15 +33,19 @@ __  __            _
 
 #include "hash_tests.h"
 
+#if defined(XML_TESTING)
+#  include "hash_table.h"
+#endif
+
 #include "common.h" // for XCS
 #include "expat.h"
-#include "hash_table.h"
 #include "minicheck.h"
 
 #include <stdbool.h>
 #include <string.h> // for memcmp
 
 START_TEST(test_hash_table) {
+#if defined(XML_TESTING) // because the hash tables are not public API
   // The test is not doing any parsing, so a single run
   // (with `g_chunkSize == 0`) is enough
   if (g_chunkSize != 0)
@@ -146,6 +150,7 @@ START_TEST(test_hash_table) {
 
   hashTableDestroy(&table);
   XML_ParserFree(parser);
+#endif
 }
 END_TEST
 

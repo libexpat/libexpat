@@ -2121,7 +2121,7 @@ START_TEST(test_alloc_reset_after_external_entity_parser_create_fail) {
 }
 END_TEST
 
-#if XML_GE == 1
+#if XML_GE == 1 && defined(XML_TESTING)
 static size_t
 sizeRecordedFor(void *ptr) {
   return *(size_t *)((char *)ptr - EXPAT_MALLOC_PADDING - sizeof(size_t));
@@ -2139,7 +2139,7 @@ START_TEST(test_alloc_tracker_size_recorded) {
                             ? XML_ParserCreate_MM(NULL, &memsuite, XCS("|"))
                             : XML_ParserCreate(NULL);
 
-#if XML_GE == 1
+#if XML_GE == 1 && defined(XML_TESTING) // expat_realloc is not public API
     void *ptr = expat_malloc(parser, 10, -1);
 
     assert_true(ptr != NULL);
@@ -2168,7 +2168,7 @@ END_TEST
 
 START_TEST(test_alloc_tracker_pointer_alignment) {
   XML_Parser parser = XML_ParserCreate(NULL);
-#if XML_GE == 1
+#if XML_GE == 1 && defined(XML_TESTING) // expat_malloc is not public API
   assert_true(sizeof(long long) >= sizeof(size_t)); // self-test
   long long *const ptr = expat_malloc(parser, 4 * sizeof(long long), -1);
   ptr[0] = 0LL;
@@ -2182,11 +2182,16 @@ START_TEST(test_alloc_tracker_pointer_alignment) {
 END_TEST
 
 START_TEST(test_alloc_tracker_maximum_amplification) {
+#if defined(XML_TESTING)
   if (g_reparseDeferralEnabledDefault == XML_TRUE) {
     return;
   }
+#endif
 
   XML_Parser parser = XML_ParserCreate(NULL);
+#if ! defined(XML_TESTING)
+  XML_SetReparseDeferralEnabled(parser, XML_FALSE);
+#endif
 
   // Get .m_accounting.countBytesDirect from 0 to 3
   const char *const chunk = "<e>";
@@ -2194,7 +2199,7 @@ START_TEST(test_alloc_tracker_maximum_amplification) {
                                      /*isFinal=*/XML_FALSE)
               == XML_STATUS_OK);
 
-#if XML_GE == 1
+#if XML_GE == 1 && defined(XML_TESTING) // expat_malloc is not public API
   // Stop activation threshold from interfering
   assert_true(XML_SetAllocTrackerActivationThreshold(parser, 0) == XML_TRUE);
 
@@ -2218,7 +2223,7 @@ END_TEST
 START_TEST(test_alloc_tracker_threshold) {
   XML_Parser parser = XML_ParserCreate(NULL);
 
-#if XML_GE == 1
+#if XML_GE == 1 && defined(XML_TESTING) // expat_malloc is not public API
   // Exceed maximum amplification *before* (default) threshold: should work.
   void *const ptr = expat_malloc(parser, 1000, -1);
   assert_true(ptr != NULL);
@@ -2236,7 +2241,7 @@ END_TEST
 START_TEST(test_alloc_tracker_getbuffer_unlimited) {
   XML_Parser parser = XML_ParserCreate(NULL);
 
-#if XML_GE == 1
+#if XML_GE == 1 && defined(XML_TESTING) // expat_malloc is not public API
   // Artificially lower threshold
   assert_true(XML_SetAllocTrackerActivationThreshold(parser, 0) == XML_TRUE);
 

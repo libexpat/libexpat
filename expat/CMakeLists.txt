@@ -143,6 +143,7 @@ endmacro()
 expat_shy_set(EXPAT_BUILD_TOOLS ${_EXPAT_BUILD_TOOLS_DEFAULT} CACHE BOOL "Build the xmlwf tool for expat library")
 expat_shy_set(EXPAT_BUILD_EXAMPLES ON CACHE BOOL "Build the examples for expat library")
 expat_shy_set(EXPAT_BUILD_TESTS ON CACHE BOOL "Build the tests for expat library")
+expat_shy_set(EXPAT_BUILD_INTERNAL_TESTS ON CACHE BOOL "Include tests that bypass public API")
 expat_shy_set(EXPAT_SHARED_LIBS ${_EXPAT_SHARED_LIBS_DEFAULT} CACHE BOOL "Build a shared expat library")
 expat_shy_set(EXPAT_BUILD_DOCS ${_EXPAT_BUILD_DOCS_DEFAULT} CACHE BOOL "Build man page for xmlwf")
 expat_shy_set(EXPAT_BUILD_FUZZERS OFF CACHE BOOL "Build fuzzers for the expat library")
@@ -725,7 +726,7 @@ if(EXPAT_BUILD_TESTS)
         endif()
     endfunction()
 
-    add_executable(runtests
+    set(_RUNTESTS_C_SOURCES
         tests/acc_tests.c
         tests/alloc_tests.c
         tests/basic_tests.c
@@ -747,10 +748,21 @@ if(EXPAT_BUILD_TESTS)
         tests/timer.c
         tests/utfx.c
         tests/xcs_tests.c
-        ${_EXPAT_C_SOURCES}
     )
 
-    target_compile_definitions(runtests PRIVATE -DXML_TESTING)
+    if (EXPAT_BUILD_INTERNAL_TESTS)
+        add_executable(runtests
+            ${_RUNTESTS_C_SOURCES}
+            ${_EXPAT_C_SOURCES}
+        )
+        target_compile_definitions(runtests PRIVATE -DXML_TESTING)
+    else()
+        add_executable(runtests
+            ${_RUNTESTS_C_SOURCES}
+            lib/xcs.c
+        )
+        target_link_libraries(runtests expat)
+    endif()
     set_property(TARGET runtests PROPERTY RUNTIME_OUTPUT_DIRECTORY tests)
     expat_add_test(runtests $<TARGET_FILE:runtests>)
     if(_EXPAT_LIBM_FOUND)
@@ -760,6 +772,8 @@ if(EXPAT_BUILD_TESTS)
     add_executable(benchmark tests/benchmark/benchmark.c)
     set_property(TARGET benchmark PROPERTY RUNTIME_OUTPUT_DIRECTORY tests/benchmark)
     target_link_libraries(benchmark expat)
+else()
+    set(EXPAT_BUILD_INTERNAL_TESTS OFF)
 endif()
 
 #
@@ -1063,7 +1077,8 @@ message(STATUS "")
 message(STATUS "  Build documentation ........ ${EXPAT_BUILD_DOCS}")
 message(STATUS "  Build examples ............. ${EXPAT_BUILD_EXAMPLES}")
 message(STATUS "  Build fuzzers .............. ${EXPAT_BUILD_FUZZERS}")
-message(STATUS "  Build tests ................ ${EXPAT_BUILD_TESTS}")
+message(STATUS "  Build tests: public API .... ${EXPAT_BUILD_TESTS}")
+message(STATUS "  Build tests: internal ...... ${EXPAT_BUILD_INTERNAL_TESTS}")
 message(STATUS "  Build tools (xmlwf) ........ ${EXPAT_BUILD_TOOLS}")
 message(STATUS "  Build pkg-config file ...... ${EXPAT_BUILD_PKGCONFIG}")
 message(STATUS "  Install files .............. ${EXPAT_ENABLE_INSTALL}")
