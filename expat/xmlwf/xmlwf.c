@@ -120,6 +120,9 @@ typedef struct xmlwfUserData {
   FILE *fp;
   NotationList *notationListHead;
   const XML_Char *currentDoctypeName;
+  bool inDoctypeInternalSubset; /* the internal subset bracket "[..]"
+                                      was opened and must be closed when
+                                      the DOCTYPE ends */
 } XmlwfUserData;
 
 /* This ensures proper sorting. */
@@ -406,8 +409,8 @@ startDoctypeDecl(void *userData, const XML_Char *doctypeName,
   XmlwfUserData *data = userData;
   UNUSED_P(sysid);
   UNUSED_P(publid);
-  UNUSED_P(has_internal_subset);
   data->currentDoctypeName = xcsdup(doctypeName);
+  data->inDoctypeInternalSubset = has_internal_subset != 0;
 }
 
 static void
@@ -1080,7 +1083,7 @@ tmain(int argc, XML_Char **argv) {
   enum XML_ParamEntityParsing paramEntityParsing
       = XML_PARAM_ENTITY_PARSING_NEVER;
   int useStdin = 0;
-  XmlwfUserData userData = {-1, NULL, NULL, NULL};
+  XmlwfUserData userData = {-1, NULL, NULL, NULL, false};
 
 #ifdef _MSC_VER
   _CrtSetDbgFlag(_CRTDBG_ALLOC_MEM_DF | _CRTDBG_LEAK_CHECK_DF);
