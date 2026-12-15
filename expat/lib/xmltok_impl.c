@@ -822,6 +822,7 @@ PREFIX(scanLt)(const ENCODING *enc, const char *ptr, const char *end,
 static int
 PREFIX(contentTok)(const ENCODING *enc, const char *ptr, const char *end,
                    const char **nextTokPtr) {
+  bool partialCharacterRemoved = false;
   if (ptr >= end)
     return XML_TOK_NONE;
   if (MINBPC(enc) > 1) {
@@ -830,6 +831,7 @@ PREFIX(contentTok)(const ENCODING *enc, const char *ptr, const char *end,
       n &= ~(MINBPC(enc) - 1);
       if (n == 0)
         return XML_TOK_PARTIAL;
+      partialCharacterRemoved = true;
       end = ptr + n;
     }
   }
@@ -840,8 +842,12 @@ PREFIX(contentTok)(const ENCODING *enc, const char *ptr, const char *end,
     return PREFIX(scanRef)(enc, ptr + MINBPC(enc), end, nextTokPtr);
   case BT_CR:
     ptr += MINBPC(enc);
-    if (! HAS_CHAR(enc, ptr, end))
-      return XML_TOK_TRAILING_CR;
+    if (! HAS_CHAR(enc, ptr, end)) {
+      if (partialCharacterRemoved)
+        return XML_TOK_PARTIAL;
+      else
+        return XML_TOK_TRAILING_CR;
+    }
     if (BYTE_TYPE(enc, ptr) == BT_LF)
       ptr += MINBPC(enc);
     *nextTokPtr = ptr;
@@ -851,13 +857,21 @@ PREFIX(contentTok)(const ENCODING *enc, const char *ptr, const char *end,
     return XML_TOK_DATA_NEWLINE;
   case BT_RSQB:
     ptr += MINBPC(enc);
-    if (! HAS_CHAR(enc, ptr, end))
-      return XML_TOK_TRAILING_RSQB;
+    if (! HAS_CHAR(enc, ptr, end)) {
+      if (partialCharacterRemoved)
+        return XML_TOK_PARTIAL;
+      else
+        return XML_TOK_TRAILING_RSQB;
+    }
     if (! CHAR_MATCHES(enc, ptr, ASCII_RSQB))
       break;
     ptr += MINBPC(enc);
-    if (! HAS_CHAR(enc, ptr, end))
-      return XML_TOK_TRAILING_RSQB;
+    if (! HAS_CHAR(enc, ptr, end)) {
+      if (partialCharacterRemoved)
+        return XML_TOK_PARTIAL;
+      else
+        return XML_TOK_TRAILING_RSQB;
+    }
     if (! CHAR_MATCHES(enc, ptr, ASCII_GT)) {
       ptr -= MINBPC(enc);
       break;
