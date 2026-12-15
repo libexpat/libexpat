@@ -750,13 +750,18 @@ if(EXPAT_BUILD_TESTS)
         tests/xcs_tests.c
     )
 
-    add_executable(runtests
-        ${_RUNTESTS_C_SOURCES}
-        ${_EXPAT_C_SOURCES}
-    )
-
     if (EXPAT_BUILD_INTERNAL_TESTS)
+        add_executable(runtests
+            ${_RUNTESTS_C_SOURCES}
+            ${_EXPAT_C_SOURCES}
+        )
         target_compile_definitions(runtests PRIVATE -DXML_TESTING)
+    else()
+        add_executable(runtests
+            ${_RUNTESTS_C_SOURCES}
+            lib/xcs.c
+        )
+        target_link_libraries(runtests expat)
     endif()
     set_property(TARGET runtests PROPERTY RUNTIME_OUTPUT_DIRECTORY tests)
     expat_add_test(runtests $<TARGET_FILE:runtests>)
