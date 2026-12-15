@@ -34,10 +34,15 @@ __  __            _
 #include "entities_tests.h"
 #include "expat_config.h" // for XML_GE
 
+#if defined(XML_TESTING)
+#  include "entities.h" // for isCDataCommentOrPIStart, isPredefinedEntityName, ..
+#  include "xmltok.h"   // for XML_TOK_*
+#else
+#endif
+
 #include "ascii.h"    // for ASCII_*
 #include "common.h"   // for g_chunkSize, xcsdup_str
-#include "entities.h" // for isCDataCommentOrPIStart, isPredefinedEntityName, ..
-#include "xmltok.h"   // for XML_TOK_*
+#include "internal.h" // for XmlBigCount
 #include "xcs.h"      // for xcslen
 
 #include <string.h> // for strlen
@@ -49,7 +54,9 @@ assert_entity_expanded_size_equals(XML_Parser parser, const char *text,
 static void assert_predefined_entity_name_match(const char *text,
                                                 int expectedCharacter);
 
+#if defined(XML_TESTING)
 static ENTITY *createGeneralEntityWithText(const char *text);
+#endif
 
 START_TEST(test_is_cdata_comment_or_pi_start) {
   // Speed up the test, chunk size expected to not matter in this test
@@ -60,7 +67,7 @@ START_TEST(test_is_cdata_comment_or_pi_start) {
   XML_Char *const commentOpen = xcsdup_str("<!--");
   XML_Char *const piOpen = xcsdup_str("<?");
 
-#if XML_GE == 1
+#if XML_GE == 1 && defined(XML_TESTING) // isCDataCommentOrPIStart is not public
   const size_t expectedCdataOpenLen = xcslen(cdataOpen);
   const size_t expectedCommentOpenLen = xcslen(commentOpen);
   const size_t expectedPiOpenLen = xcslen(piOpen);
@@ -99,7 +106,7 @@ assert_predefined_entity_name_match(const char *text, int expectedCharacter) {
   XML_Char *const xcsText = xcsdup_str(text);
   assert_true(xcsText != NULL);
 
-#if XML_GE == 1
+#if XML_GE == 1 && defined(XML_TESTING) // isPredefinedEntityName is not public
   assert_true(isPredefinedEntityName(xcsText, xcslen(xcsText))
               == expectedCharacter);
 #else
@@ -122,6 +129,7 @@ START_TEST(test_is_predefined_entity_name) {
 }
 END_TEST
 
+#if defined(XML_TESTING)
 static ENTITY *
 createGeneralEntityWithText(const char *text) {
   assert_true(text != NULL);
@@ -134,33 +142,40 @@ createGeneralEntityWithText(const char *text) {
 
   entity->textLen = xcslen(entity->textPtr);
 
-#if XML_GE == 1
+#  if XML_GE == 1
   entity->scanPtr = entity->textPtr;
-#endif // XML_GE == 1
+#  endif // XML_GE == 1
 
   return entity;
 }
+#endif
 
 static void
 assert_entity_expanded_size_equals(XML_Parser parser, const char *text,
                                    XmlBigCount expectedExpandedSize) {
+#if defined(XML_TESTING) // scanEntityText is not public
   // Turn `text` into a general entity with that text
   ENTITY *const entity = createGeneralEntityWithText(text);
 
-#if XML_GE == 1
+#  if XML_GE == 1
   XmlBigCount actualExpandedSize = 0;
   assert_true(scanEntityText(parser, entity, &entity->scanPtr,
                              &actualExpandedSize, NULL)
               == ENTITY_SCAN_COMPLETE);
   assert_true(entity->scanPtr == entity->textPtr + entity->textLen);
   assert_true(actualExpandedSize == expectedExpandedSize);
-#else
+#  else
   UNUSED_P(parser);
   UNUSED_P(expectedExpandedSize);
-#endif // XML_GE == 1
+#  endif // XML_GE == 1
 
   free((XML_Char *)entity->textPtr);
   free(entity);
+#else
+  UNUSED_P(parser);
+  UNUSED_P(text);
+  UNUSED_P(expectedExpandedSize);
+#endif
 }
 
 START_TEST(test_scan_entity_text) {
@@ -187,15 +202,16 @@ START_TEST(test_scan_entity_text) {
 
   // Extract entity "ten" and set its `.expandedSize` so that we can scan text
   // that refers to "&ten;" without blocking
-#if XML_GE == 1
+#if XML_GE == 1 && defined(XML_TESTING) // scanEntityText is not public
   ENTITY *entityTen = NULL;
 #endif
   {
+#if defined(XML_TESTING) // ENTITY and scanEntityText are not public
     ENTITY *const entityReferencingTen
         = createGeneralEntityWithText("referencing &ten;");
     assert_true(entityReferencingTen != NULL);
 
-#if XML_GE == 1
+#  if XML_GE == 1
     assert_true(scanEntityText(parser, entityReferencingTen,
                                &entityReferencingTen->scanPtr,
                                &entityReferencingTen->expandedSize, &entityTen)
@@ -210,10 +226,11 @@ START_TEST(test_scan_entity_text) {
     free(ten);
 
     entityTen->expandedSize = 10; // which makes it stop being a blocker
-#endif                            // XML_GE == 1
+#  endif                          // XML_GE == 1
 
     free((XML_Char *)entityReferencingTen->textPtr);
     free(entityReferencingTen);
+#endif
   }
 
   assert_entity_expanded_size_equals(parser, "&ten;",

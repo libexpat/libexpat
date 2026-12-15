@@ -300,8 +300,10 @@ START_TEST(test_hash_salt_setter) {
 END_TEST
 
 START_TEST(test_hash_salt_ulong) {
-  const unsigned long salt = 0x12345678;
   XML_Parser parser = XML_ParserCreate(NULL);
+
+#if defined(XML_TESTING) // xmlSetHashSalt is not public API
+  const unsigned long salt = 0x12345678;
 
   // NULL parser should be rejected
   assert_true(xmlSetHashSalt(NULL, salt) == 0);
@@ -317,6 +319,7 @@ START_TEST(test_hash_salt_ulong) {
   assert_true(XML_Parse(parser, "", 0, XML_FALSE /* isFinal */)
               == XML_STATUS_OK);
   assert_true(xmlSetHashSalt(parser, salt) == 0);
+#endif
 
   XML_ParserFree(parser);
 }
@@ -438,6 +441,7 @@ END_TEST
 #define UTF8_FOLLOW "\xbf" /* 0b10111111 */
 
 START_TEST(test_utf8_auto_align) {
+#if defined(XML_TESTING) // trimToCompleteUtf8Characters is not public API
   // Speed things up, the test does not use `XML_Parser`.
   if (g_chunkSize != 0 || g_reparseDeferralEnabledDefault)
     return;
@@ -522,6 +526,7 @@ START_TEST(test_utf8_auto_align) {
   if (! success) {
     fail("UTF-8 auto-alignment is not bullet-proof\n");
   }
+#endif
 }
 END_TEST
 
@@ -5986,9 +5991,11 @@ START_TEST(test_utf8_in_start_tags) {
 
   // we need all the bytes to be parsed, but we don't want the errors that can
   // trigger on isFinal=XML_TRUE, so we skip the test if the heuristic is on.
+#if defined(XML_TESTING)
   if (g_reparseDeferralEnabledDefault) {
     return;
   }
+#endif
 
   for (; i < sizeof(cases) / sizeof(cases[0]); i++) {
     size_t j = 0;
@@ -5998,6 +6005,9 @@ START_TEST(test_utf8_in_start_tags) {
       snprintf(doc, sizeof(doc), "<%s%s><!--", atNameStart[j] ? "" : "a",
                cases[i].tagName);
       XML_Parser parser = XML_ParserCreate(NULL);
+#if ! defined(XML_TESTING)
+      XML_SetReparseDeferralEnabled(parser, XML_FALSE);
+#endif
 
       const enum XML_Status status = XML_Parse_SINGLE_BYTES(
           parser, doc, (int)strlen(doc), /*isFinal=*/XML_FALSE);
@@ -6706,6 +6716,7 @@ END_TEST
 
 /* Regression test for quadratic parsing on large tokens */
 START_TEST(test_big_tokens_scale_linearly) {
+#if defined(XML_TESTING) // because g_bytesScanned is not public API
   const struct {
     const char *pre;
     const char *post;
@@ -6726,13 +6737,18 @@ START_TEST(test_big_tokens_scale_linearly) {
 
   memset(aaaaaa, 'a', fillsize);
 
+#  if defined(XML_TESTING)
   if (! g_reparseDeferralEnabledDefault) {
     return; // heuristic is disabled; we would get O(n^2) and fail.
   }
+#  endif
 
   for (int i = 0; i < num_cases; ++i) {
     XML_Parser parser = XML_ParserCreate(NULL);
     assert_true(parser != NULL);
+#  if ! defined(XML_TESTING)
+    XML_SetReparseDeferralEnabled(parser, XML_FALSE);
+#  endif
     enum XML_Status status;
     set_subtest("text=\"%saaaaaa%s\"", text[i].pre, text[i].post);
 
@@ -6787,6 +6803,7 @@ START_TEST(test_big_tokens_scale_linearly) {
 
     XML_ParserFree(parser);
   }
+#endif
 }
 END_TEST
 
@@ -7108,7 +7125,11 @@ END_TEST
 
 START_TEST(test_eventptr_after_nonerror_parse_final_subparser) {
   // Speed up the test, chunk size expected to not matter in this test
-  if (g_chunkSize != 0 || ! g_reparseDeferralEnabledDefault)
+  if (g_chunkSize != 0
+#if defined(XML_TESTING)
+      || ! g_reparseDeferralEnabledDefault
+#endif
+  )
     return;
 
   const bool bools[] = {false, true};
@@ -7141,8 +7162,10 @@ START_TEST(test_eventptr_after_nonerror_parse_final_subparser) {
 END_TEST
 
 START_TEST(test_eventptr_after_nonerror_parse_nonfinal_with_suspend) {
+#if defined(XML_TESTING)
   if (g_reparseDeferralEnabledDefault)
     return;
+#endif
 
   const char *const intro = "<doc><!--this-comment-suspends-->";
   const char *const outro = "</doc>";
@@ -7153,6 +7176,10 @@ START_TEST(test_eventptr_after_nonerror_parse_nonfinal_with_suspend) {
     const bool useParseBuffer = cases[i];
 
     XML_Parser parser = XML_ParserCreate(NULL);
+#if ! defined(XML_TESTING)
+    XML_SetReparseDeferralEnabled(parser, XML_FALSE);
+#endif
+
     XML_SetUserData(parser, parser);
     XML_SetCommentHandler(parser, suspending_comment_handler);
 
@@ -7225,7 +7252,11 @@ START_TEST(test_eventptr_after_nonerror_parse_nonfinal_without_suspend) {
     }
 
     const int64_t byteIndex = XML_GetCurrentByteIndex64(parser);
+#if defined(XML_TESTING)
     if (g_reparseDeferralEnabledDefault) {
+#else
+    if (true) {
+#endif
       assert_true(byteIndex >= 0 && byteIndex <= (int64_t)strlen(intro));
     } else
       assert_true(byteIndex == (int64_t)strlen(intro));
@@ -7278,7 +7309,11 @@ log_and_stop_pi_handler(void *userData, const XML_Char *target,
 
 START_TEST(test_eventptr_fresh) {
   // The test uses suspension, speed things up
-  if (g_reparseDeferralEnabledDefault || g_chunkSize != 0)
+  if (
+#if defined(XML_TESTING)
+      g_reparseDeferralEnabledDefault ||
+#endif
+      g_chunkSize != 0)
     return;
 
   struct TestCase {
@@ -7382,9 +7417,16 @@ START_TEST(test_eventptr_fresh) {
             = suspend ? cases[i].expectedEntriesSuspendLen
                       : cases[i].expectedEntriesNoSuspendLen;
 
+#if defined(XML_TESTING)
+        const XML_Bool reparseDeferralEnabledDefault
+            = g_reparseDeferralEnabledDefault;
+#else
+        const XML_Bool reparseDeferralEnabledDefault = XML_TRUE;
+#endif
+
         set_subtest(
             "chunks=%d reparse=%d doc=%d usebuffer=%d suspend=%d len=%d",
-            g_chunkSize, (int)g_reparseDeferralEnabledDefault, (int)(i + 1),
+            g_chunkSize, (int)reparseDeferralEnabledDefault, (int)(i + 1),
             (int)useParseBuffer, (int)suspend, (int)expectedEntriesLen);
 
         XML_Parser parser = XML_ParserCreate(NULL);
@@ -7473,9 +7515,11 @@ START_TEST(test_bypass_heuristic_when_close_to_bufsize) {
     // buffer fills.
     return;
   }
+#if defined(XML_TESTING)
   if (! g_reparseDeferralEnabledDefault) {
     return; // this test is irrelevant when the deferral heuristic is disabled.
   }
+#endif
 
   const int document_length = 65536;
   char *const document = malloc(document_length);
@@ -7580,6 +7624,7 @@ START_TEST(test_bypass_heuristic_when_close_to_bufsize) {
 END_TEST
 
 START_TEST(test_varying_buffer_fills) {
+#if defined(XML_TESTING) // because g_bytesScanned is not public API
   const int KiB = 1024;
   const int MiB = 1024 * KiB;
   const int document_length = 16 * MiB;
@@ -7689,6 +7734,7 @@ START_TEST(test_varying_buffer_fills) {
     XML_ParserFree(parser);
   }
   free(document);
+#endif
 }
 END_TEST
 

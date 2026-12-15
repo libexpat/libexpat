@@ -243,6 +243,7 @@ START_TEST(test_accounting_precision) {
   const size_t countCases = sizeof(cases) / sizeof(cases[0]);
   size_t u = 0;
   for (; u < countCases; u++) {
+#  if defined(XML_TESTING) // because of use of non-public API further down
     const unsigned long long expectedCountBytesDirect
         = strlen(cases[u].primaryText);
     const unsigned long long expectedCountBytesIndirect
@@ -250,6 +251,7 @@ START_TEST(test_accounting_precision) {
           + (cases[u].secondExternalText ? strlen(cases[u].secondExternalText)
                                          : 0)
           + cases[u].expectedCountBytesIndirectExtra;
+#  endif
 
     XML_Parser parser = XML_ParserCreate(NULL);
     XML_SetParamEntityParsing(parser, XML_PARAM_ENTITY_PARSING_ALWAYS);
@@ -266,12 +268,11 @@ START_TEST(test_accounting_precision) {
       _xml_failure(parser, __FILE__, __LINE__);
     }
 
+#  if defined(XML_TESTING) // because of use of non-public API
     const unsigned long long actualCountBytesDirect
         = testingAccountingGetCountBytesDirect(parser);
     const unsigned long long actualCountBytesIndirect
         = testingAccountingGetCountBytesIndirect(parser);
-
-    XML_ParserFree(parser);
 
     if (actualCountBytesDirect != expectedCountBytesDirect) {
       fprintf(
@@ -291,6 +292,9 @@ START_TEST(test_accounting_precision) {
           actualCountBytesIndirect);
       fail("Count of indirect bytes is off");
     }
+#  endif
+
+    XML_ParserFree(parser);
   }
 }
 END_TEST
@@ -395,6 +399,7 @@ START_TEST(test_billions_laughs_attack_protection_api_float_round_trip) {
 END_TEST
 
 START_TEST(test_helper_unsigned_char_to_printable) {
+#  if defined(XML_TESTING) // because unsignedCharToPrintable is not public API
   // Smoke test
   unsigned char uc = 0;
   for (;; uc++) {
@@ -416,6 +421,7 @@ START_TEST(test_helper_unsigned_char_to_printable) {
   set_subtest("char '\\'");
   if (strcmp(unsignedCharToPrintable('\\'), "\\\\") != 0)
     fail("unsignedCharToPrintable result mistaken");
+#  endif
 }
 END_TEST
 

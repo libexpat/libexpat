@@ -1602,7 +1602,11 @@ parserInit(XML_Parser parser, const XML_Char *encodingName, bool isReset) {
   parser->m_parseEndByteIndex = 0;
   parser->m_parseEndPtr = NULL;
   parser->m_partialTokenBytesBefore = 0;
+#if defined(XML_TESTING)
   parser->m_reparseDeferralEnabled = g_reparseDeferralEnabledDefault;
+#else
+  parser->m_reparseDeferralEnabled = XML_TRUE;
+#endif
   parser->m_lastBufferRequestSize = 0;
   parser->m_declElementType = NULL;
   parser->m_declAttributeId = NULL;

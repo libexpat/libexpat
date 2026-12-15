@@ -111,8 +111,14 @@ START_TEST(test_props_getter_defaults) {
   assert_true(XML_GetPropertyBool(parser, XML_PROP_REPARSE_DEFERRAL_ENABLED,
                                   &reparseDeferralEnabled)
               == XML_PROP_ERROR_NONE);
-  assert_true(reparseDeferralEnabled == g_reparseDeferralEnabledDefault);
 
+#if defined(XML_TESTING) // because XML_PROP_INVALID is not public API
+  assert_true(reparseDeferralEnabled == g_reparseDeferralEnabledDefault);
+#else
+  assert_true(reparseDeferralEnabled == XML_TRUE);
+#endif
+
+#if defined(XML_TESTING) // because XML_PROP_INVALID is not public API
   // Case XML_PROP_INVALID
   XML_Bool dummyBool = XML_FALSE;
   double dummyDouble = 123.456;
@@ -123,6 +129,7 @@ START_TEST(test_props_getter_defaults) {
               == XML_PROP_ERROR_INVALID_KEY);
   assert_true(XML_GetPropertyUInt64(parser, XML_PROP_INVALID, &dummyUInt64)
               == XML_PROP_ERROR_INVALID_KEY);
+#endif
 
   XML_ParserFree(parser);
 }
@@ -142,6 +149,7 @@ START_TEST(test_props_getter_error_parser_null) {
     XML_Parser parser = parsers[i];
     const enum XML_Prop_Error validKeyExpectedError
         = (parser == NULL) ? XML_PROP_ERROR_PARSER_NULL : XML_PROP_ERROR_NONE;
+#if defined(XML_TESTING) // because of use of non-public API further down
     // NOTE: Currently the parser is checked for being `NULL` before the key is
     //       being checked for being valid.
     //       That precedence among errors is not considered part of the API
@@ -149,6 +157,7 @@ START_TEST(test_props_getter_error_parser_null) {
     const enum XML_Prop_Error invalidKeyExpectedError
         = (parser == NULL) ? XML_PROP_ERROR_PARSER_NULL
                            : XML_PROP_ERROR_INVALID_KEY;
+#endif
 
     XML_Bool dummyBool = XML_FALSE;
     double dummyDouble = 123.456;
@@ -176,12 +185,14 @@ START_TEST(test_props_getter_error_parser_null) {
                                     &dummyBool)
                 == validKeyExpectedError);
 
+#if defined(XML_TESTING) // because XML_PROP_INVALID is not public API
     assert_true(XML_GetPropertyBool(parser, XML_PROP_INVALID, &dummyBool)
                 == invalidKeyExpectedError);
     assert_true(XML_GetPropertyDouble(parser, XML_PROP_INVALID, &dummyDouble)
                 == invalidKeyExpectedError);
     assert_true(XML_GetPropertyUInt64(parser, XML_PROP_INVALID, &dummyUInt64)
                 == invalidKeyExpectedError);
+#endif
   }
 
   XML_ParserFree(parserNonNull);
@@ -194,12 +205,13 @@ START_TEST(test_props_getter_error_invalid_key) {
   if (g_chunkSize != 0)
     return;
 
+  XML_Parser parser = XML_ParserCreate(NULL);
+  assert_true(parser != NULL);
+
+#if defined(XML_TESTING) // because XML_PROP_INVALID is not public API
   XML_Bool dummyBool = XML_FALSE;
   double dummyDouble = 123.456;
   uint64_t dummyUInt64 = 123;
-
-  XML_Parser parser = XML_ParserCreate(NULL);
-  assert_true(parser != NULL);
 
   assert_true(XML_GetPropertyBool(parser, XML_PROP_INVALID, &dummyBool)
               == XML_PROP_ERROR_INVALID_KEY);
@@ -207,6 +219,7 @@ START_TEST(test_props_getter_error_invalid_key) {
               == XML_PROP_ERROR_INVALID_KEY);
   assert_true(XML_GetPropertyUInt64(parser, XML_PROP_INVALID, &dummyUInt64)
               == XML_PROP_ERROR_INVALID_KEY);
+#endif
 
   XML_ParserFree(parser);
 }
@@ -336,7 +349,11 @@ START_TEST(test_props_setter_effective) {
     switch (testCase->expectedType) {
     case TYPE_BOOL: {
       // Get original value
+#if defined(XML_TESTING)
       XML_Bool valueOne = ! g_reparseDeferralEnabledDefault;
+#else
+      XML_Bool valueOne = XML_FALSE;
+#endif
       assert_true(XML_GetPropertyBool(parser, testCase->key, &valueOne)
                   == XML_PROP_ERROR_NONE);
       const XML_Bool valueTwo = ((valueOne == XML_TRUE) ? XML_FALSE : XML_TRUE);
@@ -447,8 +464,12 @@ START_TEST(test_props_setter_error_parser_null) {
 
       switch (testCase->expectedType) {
       case TYPE_BOOL:
+#if defined(XML_TESTING)
         actual = XML_SetPropertyBool(parser, testCase->key,
                                      ! g_reparseDeferralEnabledDefault);
+#else
+        actual = XML_SetPropertyBool(parser, testCase->key, XML_FALSE);
+#endif
         break;
       case TYPE_DOUBLE:
         actual = XML_SetPropertyDouble(parser, testCase->key, 456.789);
@@ -510,8 +531,12 @@ START_TEST(test_props_setter_error_parser_not_root) {
 
     switch (testCase->expectedType) {
     case TYPE_BOOL:
+#  if defined(XML_TESTING)
       actual = XML_SetPropertyBool(subParser, testCase->key,
                                    ! g_reparseDeferralEnabledDefault);
+#  else
+      actual = XML_SetPropertyBool(subParser, testCase->key, XML_FALSE);
+#  endif
       break;
     case TYPE_DOUBLE:
       actual = XML_SetPropertyDouble(subParser, testCase->key, 456.789);
@@ -575,7 +600,11 @@ START_TEST(test_props_setter_error_parser_started) {
     switch (testCase->expectedType) {
     case TYPE_BOOL: {
       // Get original value
+#if defined(XML_TESTING)
       XML_Bool valueOne = ! g_reparseDeferralEnabledDefault;
+#else
+      XML_Bool valueOne = XML_FALSE;
+#endif
       assert_true(XML_GetPropertyBool(parser, testCase->key, &valueOne)
                   == XML_PROP_ERROR_NONE);
       const XML_Bool valueTwo = ((valueOne == XML_TRUE) ? XML_FALSE : XML_TRUE);
@@ -652,6 +681,7 @@ START_TEST(test_props_setter_error_invalid_key) {
   XML_Parser parser = XML_ParserCreate(NULL);
   assert_true(parser != NULL);
 
+#if defined(XML_TESTING) // because XML_PROP_INVALID is not public API
   assert_true(XML_SetPropertyBool(parser, XML_PROP_INVALID,
                                   ! g_reparseDeferralEnabledDefault)
               == XML_PROP_ERROR_INVALID_KEY);
@@ -659,6 +689,7 @@ START_TEST(test_props_setter_error_invalid_key) {
               == XML_PROP_ERROR_INVALID_KEY);
   assert_true(XML_SetPropertyUInt64(parser, XML_PROP_INVALID, 123)
               == XML_PROP_ERROR_INVALID_KEY);
+#endif
 
   XML_ParserFree(parser);
 }
@@ -704,8 +735,13 @@ START_TEST(test_props_setter_error_invalid_type) {
                ? XML_PROP_ERROR_NONE
                : XML_PROP_ERROR_INVALID_TYPE);
 
-    assert_true(XML_SetPropertyBool(parser, testCase->key,
-                                    ! g_reparseDeferralEnabledDefault)
+#if defined(XML_TESTING)
+    const XML_Bool value = ! g_reparseDeferralEnabledDefault;
+#else
+    const XML_Bool value = XML_FALSE;
+#endif
+
+    assert_true(XML_SetPropertyBool(parser, testCase->key, value)
                 == expectedErrorBool);
     assert_true(XML_SetPropertyDouble(parser, testCase->key, 456.789)
                 == expectedErrorDouble);
