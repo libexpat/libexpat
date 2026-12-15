@@ -725,7 +725,7 @@ if(EXPAT_BUILD_TESTS)
         endif()
     endfunction()
 
-    add_executable(runtests
+    set(_RUNTESTS_C_SOURCES
         tests/acc_tests.c
         tests/alloc_tests.c
         tests/basic_tests.c
@@ -747,6 +747,10 @@ if(EXPAT_BUILD_TESTS)
         tests/timer.c
         tests/utfx.c
         tests/xcs_tests.c
+    )
+
+    add_executable(runtests
+        ${_RUNTESTS_C_SOURCES}
         ${_EXPAT_C_SOURCES}
     )
 
