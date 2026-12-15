@@ -236,13 +236,15 @@ START_TEST(test_accounting_precision) {
        "<!ENTITY % e2 '%e1;'>\n"
        "%e1;\n",
        "\xEF\xBB\xBF<!ATTLIST doc a1 CDATA 'value'>" /* UTF-8 BOM */,
-       strlen("\xEF\xBB\xBF<!ATTLIST doc a1 CDATA 'value'>")},
+       strlen("\xEF\xBB\xBF<!ATTLIST doc a1 CDATA 'value'>")
+           + sizeof(XML_Char) * strlen("value") /* default delivered once */},
 #  endif /* XML_DTD */
   };
 
   const size_t countCases = sizeof(cases) / sizeof(cases[0]);
   size_t u = 0;
   for (; u < countCases; u++) {
+#  if defined(XML_TESTING) // because of use of non-public API further down
     const unsigned long long expectedCountBytesDirect
         = strlen(cases[u].primaryText);
     const unsigned long long expectedCountBytesIndirect
@@ -250,6 +252,7 @@ START_TEST(test_accounting_precision) {
           + (cases[u].secondExternalText ? strlen(cases[u].secondExternalText)
                                          : 0)
           + cases[u].expectedCountBytesIndirectExtra;
+#  endif
 
     XML_Parser parser = XML_ParserCreate(NULL);
     XML_SetParamEntityParsing(parser, XML_PARAM_ENTITY_PARSING_ALWAYS);
@@ -266,12 +269,11 @@ START_TEST(test_accounting_precision) {
       _xml_failure(parser, __FILE__, __LINE__);
     }
 
+#  if defined(XML_TESTING) // because of use of non-public API
     const unsigned long long actualCountBytesDirect
         = testingAccountingGetCountBytesDirect(parser);
     const unsigned long long actualCountBytesIndirect
         = testingAccountingGetCountBytesIndirect(parser);
-
-    XML_ParserFree(parser);
 
     if (actualCountBytesDirect != expectedCountBytesDirect) {
       fprintf(
@@ -291,6 +293,9 @@ START_TEST(test_accounting_precision) {
           actualCountBytesIndirect);
       fail("Count of indirect bytes is off");
     }
+#  endif
+
+    XML_ParserFree(parser);
   }
 }
 END_TEST
@@ -395,6 +400,7 @@ START_TEST(test_billions_laughs_attack_protection_api_float_round_trip) {
 END_TEST
 
 START_TEST(test_helper_unsigned_char_to_printable) {
+#  if defined(XML_TESTING) // because unsignedCharToPrintable is not public API
   // Smoke test
   unsigned char uc = 0;
   for (;; uc++) {
@@ -416,6 +422,7 @@ START_TEST(test_helper_unsigned_char_to_printable) {
   set_subtest("char '\\'");
   if (strcmp(unsignedCharToPrintable('\\'), "\\\\") != 0)
     fail("unsignedCharToPrintable result mistaken");
+#  endif
 }
 END_TEST
 
@@ -506,6 +513,53 @@ START_TEST(test_amplification_reset_neutrality) {
 }
 END_TEST
 
+START_TEST(test_amplification_default_attribute_value) {
+  /* An ATTLIST default value is delivered to the application for every
+   * element instance, so each delivery must be charged to the
+   * amplification accounting.  Here a 100-byte default over 20 elements
+   * delivers 2,000 attribute bytes from a ~250-byte document. */
+  const char *const doc
+      = "<!DOCTYPE r [<!ATTLIST e a CDATA '"
+        "0123456789" "0123456789" "0123456789" "0123456789" "0123456789"
+        "0123456789" "0123456789" "0123456789" "0123456789" "0123456789"
+        "'>]><r>"
+        "<e/><e/><e/><e/><e/><e/><e/><e/><e/><e/>"
+        "<e/><e/><e/><e/><e/><e/><e/><e/><e/><e/>"
+        "</r>";
+
+  /* Tight limit: the repeated default must breach it. */
+  XML_Parser parser = XML_ParserCreate(NULL);
+  assert_true(parser != NULL);
+  assert_true(XML_SetBillionLaughsAttackProtectionMaximumAmplification(parser,
+                                                                       2.0f)
+              == XML_TRUE);
+  assert_true(
+      XML_SetBillionLaughsAttackProtectionActivationThreshold(parser, 0)
+      == XML_TRUE);
+  assert_true(XML_Parse_SINGLE_BYTES(parser, doc, (int)strlen(doc),
+                                     /*isFinal=*/XML_TRUE)
+              == XML_STATUS_ERROR);
+  assert_true(XML_GetErrorCode(parser) == XML_ERROR_AMPLIFICATION_LIMIT_BREACH);
+  XML_ParserFree(parser);
+
+  /* Generous limit: the same document parses, and the delivered default
+   * bytes show up in the indirect accounting counter. */
+  parser = XML_ParserCreate(NULL);
+  assert_true(parser != NULL);
+  assert_true(XML_SetBillionLaughsAttackProtectionMaximumAmplification(
+                  parser, 1000.0f)
+              == XML_TRUE);
+  assert_true(
+      XML_SetBillionLaughsAttackProtectionActivationThreshold(parser, 0)
+      == XML_TRUE);
+  assert_true(XML_Parse_SINGLE_BYTES(parser, doc, (int)strlen(doc),
+                                     /*isFinal=*/XML_TRUE)
+              == XML_STATUS_OK);
+  assert_true(testingAccountingGetCountBytesIndirect(parser) >= 2000);
+  XML_ParserFree(parser);
+}
+END_TEST
+
 #endif // XML_GE == 1
 
 void
@@ -523,6 +577,7 @@ make_accounting_test_case(Suite *s) {
   tcase_add_test__ifdef_xml_dtd(tc_accounting,
                                 test_amplification_isolated_external_parser);
   tcase_add_test(tc_accounting, test_amplification_reset_neutrality);
+  tcase_add_test(tc_accounting, test_amplification_default_attribute_value);
 #else
   UNUSED_P(s);
 #endif /* XML_GE == 1 */

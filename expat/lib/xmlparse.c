@@ -1602,7 +1602,11 @@ parserInit(XML_Parser parser, const XML_Char *encodingName, bool isReset) {
   parser->m_parseEndByteIndex = 0;
   parser->m_parseEndPtr = NULL;
   parser->m_partialTokenBytesBefore = 0;
+#if defined(XML_TESTING)
   parser->m_reparseDeferralEnabled = g_reparseDeferralEnabledDefault;
+#else
+  parser->m_reparseDeferralEnabled = XML_TRUE;
+#endif
   parser->m_lastBufferRequestSize = 0;
   parser->m_declElementType = NULL;
   parser->m_declAttributeId = NULL;
@@ -4619,6 +4623,23 @@ storeAtts(XML_Parser parser, const ENCODING *enc, const char *attStr,
     const DEFAULT_ATTRIBUTE *da
         = elementType->defaultAtts + elementType->valueDefaultIndex[i];
     if (! (da->id->name)[-1]) {
+#if XML_GE == 1
+      /* The default value is handed to the application for every element
+       * instance, so charge its full length as expansion each time.
+       * Without this, a large ATTLIST default repeated over many elements
+       * delivers orders of magnitude more attribute bytes than the
+       * amplification accounting ever sees, bypassing the Billion Laughs
+       * protection that rejects the same expansion written explicitly. */
+      const char *const valueStart = (const char *)da->value;
+      const char *const valueEnd
+          = valueStart + xcslen(da->value) * sizeof(XML_Char);
+      if (! accountingDiffTolerated(parser, XML_TOK_START_TAG_WITH_ATTS,
+                                    valueStart, valueEnd, __LINE__,
+                                    XML_ACCOUNT_ENTITY_EXPANSION)) {
+        accountingOnAbort(parser, 0, __LINE__);
+        return XML_ERROR_AMPLIFICATION_LIMIT_BREACH;
+      }
+#endif /* XML_GE == 1 */
       if (da->id->prefix) {
         if (da->id->xmlns) {
           enum XML_Error result = addBinding(parser, da->id->prefix, da->id,
