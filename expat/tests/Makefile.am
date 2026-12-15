@@ -88,6 +88,7 @@ EXTRA_DIST = \
     props_tests.h \
     README.md \
     structdata.h \
+    test_xmlwf.py \
     timer.h \
     udiffer.py \
     utfx.h \
