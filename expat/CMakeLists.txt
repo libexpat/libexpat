@@ -971,6 +971,28 @@ if(EXPAT_BUILD_TOOLS AND NOT MSVC)
 endif()
 
 #
+# xmlwf tests (based on Python3)
+#
+if(EXPAT_BUILD_TOOLS AND NOT WIN32)
+    set(TEST_XMLWF_ARGS)
+    if (NOT EXPAT_DTD)
+        list(APPEND TEST_XMLWF_ARGS "--without-dtd")
+    endif()
+    if (NOT EXPAT_GE)
+        list(APPEND TEST_XMLWF_ARGS "--without-ge")
+    endif()
+    if (NOT EXPAT_NS)
+        list(APPEND TEST_XMLWF_ARGS "--without-ns")
+    endif()
+    add_test(
+        NAME
+            xmlwf-tests
+        COMMAND
+            env PATH=${CMAKE_CURRENT_BINARY_DIR}/xmlwf:$ENV{PATH} python3 ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_xmlwf.py ${TEST_XMLWF_ARGS}
+    )
+endif()
+
+#
 # Documentation
 #
 configure_file(Changes changelog COPYONLY)
