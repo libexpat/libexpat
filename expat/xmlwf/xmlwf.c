@@ -72,6 +72,7 @@
 #  include <unistd.h> // for close
 #endif
 
+#include "errors.h" // for xmlwf_error
 #include "expat.h"
 #include "codepage.h"
 #include "internal.h" /* for UNUSED_P only */
@@ -1418,8 +1419,9 @@ tmain(int argc, XML_Char **argv) {
     }
     if (windowsCodePages)
       XML_SetUnknownEncodingHandler(parser, unknownEncoding, 0);
-    const bool processingSuccess
+    const xmlwf_error processingError
         = XML_ProcessFile(parser, useStdin ? NULL : argv[i], processFlags);
+    const bool processingSuccess = (processingError == XMLWF_ERROR_NONE);
     bool closingSuccess = true;
     if (outputDir) {
       if (outputType == 'm')

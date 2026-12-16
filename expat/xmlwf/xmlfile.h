@@ -37,12 +37,13 @@
 
 #include <stdbool.h>
 
-#include "expat.h" // for XML_Parser, XML_Char
+#include "errors.h" // for xmlwf_error
+#include "expat.h"  // for XML_Parser, XML_Char
 
 #define XML_MAP_FILE 01
 #define XML_EXTERNAL_ENTITIES 02
 
 extern int g_read_size_bytes;
 
-extern bool XML_ProcessFile(XML_Parser parser, const XML_Char *filename,
-                            unsigned flags);
+extern xmlwf_error XML_ProcessFile(XML_Parser parser, const XML_Char *filename,
+                                   unsigned flags);

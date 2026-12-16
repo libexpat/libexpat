@@ -56,7 +56,6 @@
 #  include "winconfig.h"
 #endif
 
-#include "errors.h" // for xmlwf_error
 #include "expat.h"
 #include "internal.h" /* for UNUSED_P only */
 #include "xmlfile.h"
@@ -90,7 +89,7 @@ int g_read_size_bytes = 1024 * 32; // i.e. the default buffer size
 
 typedef struct {
   XML_Parser parser;
-  int *retPtr;
+  xmlwf_error *retPtr;
 } PROCESS_ARGS;
 
 static xmlwf_error processStream(const XML_Char *filename, XML_Parser parser);
@@ -113,13 +112,15 @@ processFile(const void *data, size_t size, const XML_Char *filename,
             void *args) {
   PROCESS_ARGS *const processArgs = args;
   XML_Parser parser = processArgs->parser;
-  int *const retPtr = processArgs->retPtr;
+  xmlwf_error *const retPtr = processArgs->retPtr;
   if (XML_Parse64(parser, (const char *)data, size, XML_TRUE)
       == XML_STATUS_ERROR) {
     reportError(parser, filename);
-    *retPtr = 0;
+    *retPtr = (XML_GetErrorCode(parser) == XML_ERROR_NO_MEMORY)
+                  ? XMLWF_ERROR_NO_MEMORY
+                  : XMLWF_ERROR_XML;
   } else
-    *retPtr = 1;
+    *retPtr = XMLWF_ERROR_NONE;
 }
 
 #if defined(_WIN32)
@@ -184,13 +185,15 @@ externalEntityRefFilemap(XML_Parser parser, const XML_Char *context,
   xmlwf_error filemapRes;
   PROCESS_ARGS args;
   UNUSED_P(publicId);
-  args.retPtr = &result;
+  xmlwf_error processorError = XMLWF_ERROR_NONE;
+  args.retPtr = &processorError;
   args.parser = entParser;
   filename = resolveSystemId(base, systemId, &s);
   XML_SetBase(entParser, filename);
   filemapRes = filemap(filename, processFile, &args);
   switch (filemapRes) {
   case XMLWF_ERROR_NONE:
+    result = (processorError == XMLWF_ERROR_NONE) ? 1 : 0;
     break;
   case XMLWF_ERROR_NO_MEMORY:
   case XMLWF_ERROR_IO:
@@ -274,14 +277,14 @@ externalEntityRefStream(XML_Parser parser, const XML_Char *context,
   return ret;
 }
 
-bool
+xmlwf_error
 XML_ProcessFile(XML_Parser parser, const XML_Char *filename, unsigned flags) {
-  int result = 1;
+  xmlwf_error result = XMLWF_ERROR_NONE;
 
   if (! XML_SetBase(parser, filename)) {
     ftprintf(stderr, T("%s: out of memory\n"),
              filename ? filename : T("STDIN"));
-    return false;
+    return XMLWF_ERROR_NO_MEMORY;
   }
 
   if (flags & XML_EXTERNAL_ENTITIES)
@@ -296,21 +299,21 @@ XML_ProcessFile(XML_Parser parser, const XML_Char *filename, unsigned flags) {
     filemapRes = filemap(filename, processFile, &args);
     switch (filemapRes) {
     case XMLWF_ERROR_NONE:
-      break;
+      break; // i.e. use `result` as written through `retPtr`
     case XMLWF_ERROR_NO_MEMORY:
     case XMLWF_ERROR_IO:
     case XMLWF_ERROR_XML:
-      result = 0;
+      result = filemapRes;
       break;
     case XMLWF_ERROR_TOO_BIG:
       ftprintf(stderr,
                T("%s: file too large for memory-mapping")
                    T(", switching to streaming\n"),
                filename);
-      result = (processStream(filename, parser) == XMLWF_ERROR_NONE);
+      result = processStream(filename, parser);
       break;
     }
   } else
-    result = (processStream(filename, parser) == XMLWF_ERROR_NONE);
-  return (bool)result;
+    result = processStream(filename, parser);
+  return result;
 }
