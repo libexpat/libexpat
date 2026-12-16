@@ -87,6 +87,8 @@
 
 int g_read_size_bytes = 1024 * 32; // i.e. the default buffer size
 
+bool g_copy_mode = false;
+
 typedef struct {
   XML_Parser parser;
   int *retPtr;
@@ -174,11 +176,16 @@ resolveSystemId(const XML_Char *base, const XML_Char *systemId,
 
 static void
 disableCopyHandlers(XML_Parser entParser) {
-  /* In copy mode (-c) the parent parser has handlers installed that echo
-     markup to the output file. XML_ExternalEntityParserCreate makes the
-     child parser inherit those handlers, which would splice the contents
-     of external DTDs and entities into the copied document. The child
-     only needs to parse (and validate) the entity. */
+  /* Only copy mode (-c) installs handlers that echo markup to the output
+     file; XML_ExternalEntityParserCreate makes the child parser inherit
+     them, which would splice the contents of external DTDs and entities
+     into the copied document.  In that mode the child only needs to parse
+     (and validate) the entity.  The other output modes have no echoing
+     handlers on the parent, and their -p/-x output is expected to include
+     the entity's text, so leave those children untouched. */
+  if (! g_copy_mode) {
+    return;
+  }
   XML_SetDefaultHandler(entParser, NULL);
   XML_SetElementHandler(entParser, NULL, NULL);
   XML_SetCharacterDataHandler(entParser, NULL);

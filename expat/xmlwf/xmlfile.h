@@ -43,6 +43,12 @@
 #define XML_EXTERNAL_ENTITIES 02
 
 extern int g_read_size_bytes;
+/* Copy mode (-c) installs handlers that echo markup to the output file;
+   set by xmlwf.c so that external entity parsers (created in xmlfile.c)
+   can drop those handlers -- an entity's content would otherwise be
+   spliced into the copied document.  Other output modes want the entity
+   content echoed as usual, so they leave this false. */
+extern bool g_copy_mode;
 
 extern bool XML_ProcessFile(XML_Parser parser, const XML_Char *filename,
                             unsigned flags);

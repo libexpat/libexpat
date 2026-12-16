@@ -1244,8 +1244,10 @@ tmain(int argc, XML_Char **argv) {
       // usage called exit(..), never gets here
     }
   }
-  if (outputType == 'c')
+  if (outputType == 'c') {
     useNamespaces = 0;
+    g_copy_mode = true;
+  }
   if (i == argc) {
     useStdin = 1;
     processFlags &= ~XML_MAP_FILE;
