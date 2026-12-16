@@ -89,10 +89,10 @@ int g_read_size_bytes = 1024 * 32; // i.e. the default buffer size
 
 typedef struct {
   XML_Parser parser;
-  int *retPtr;
+  xmlwf_error *retPtr;
 } PROCESS_ARGS;
 
-static int processStream(const XML_Char *filename, XML_Parser parser);
+static xmlwf_error processStream(const XML_Char *filename, XML_Parser parser);
 
 static void
 reportError(XML_Parser parser, const XML_Char *filename) {
@@ -112,13 +112,15 @@ processFile(const void *data, size_t size, const XML_Char *filename,
             void *args) {
   PROCESS_ARGS *const processArgs = args;
   XML_Parser parser = processArgs->parser;
-  int *const retPtr = processArgs->retPtr;
+  xmlwf_error *const retPtr = processArgs->retPtr;
   if (XML_Parse64(parser, (const char *)data, size, XML_TRUE)
       == XML_STATUS_ERROR) {
     reportError(parser, filename);
-    *retPtr = 0;
+    *retPtr = (XML_GetErrorCode(parser) == XML_ERROR_NO_MEMORY)
+                  ? XMLWF_ERROR_NO_MEMORY
+                  : XMLWF_ERROR_XML;
   } else
-    *retPtr = 1;
+    *retPtr = XMLWF_ERROR_NONE;
 }
 
 #if defined(_WIN32)
@@ -176,28 +178,37 @@ static int
 externalEntityRefFilemap(XML_Parser parser, const XML_Char *context,
                          const XML_Char *base, const XML_Char *systemId,
                          const XML_Char *publicId) {
-  int result;
+  int result = XML_STATUS_OK;
   XML_Char *s;
   const XML_Char *filename;
   XML_Parser entParser = XML_ExternalEntityParserCreate(parser, context, NULL);
-  int filemapRes;
+  xmlwf_error filemapRes;
   PROCESS_ARGS args;
   UNUSED_P(publicId);
-  args.retPtr = &result;
+  xmlwf_error processorError = XMLWF_ERROR_NONE;
+  args.retPtr = &processorError;
   args.parser = entParser;
   filename = resolveSystemId(base, systemId, &s);
   XML_SetBase(entParser, filename);
   filemapRes = filemap(filename, processFile, &args);
   switch (filemapRes) {
-  case 0:
-    result = 0;
+  case XMLWF_ERROR_NONE:
+    result = (processorError == XMLWF_ERROR_NONE) ? XML_STATUS_OK
+                                                  : XML_STATUS_ERROR;
     break;
-  case 2:
+  case XMLWF_ERROR_NO_MEMORY:
+  case XMLWF_ERROR_IO:
+  case XMLWF_ERROR_XML:
+    result = XML_STATUS_ERROR;
+    break;
+  case XMLWF_ERROR_TOO_BIG:
     ftprintf(stderr,
              T("%s: file too large for memory-mapping")
                  T(", switching to streaming\n"),
              filename);
-    result = processStream(filename, entParser);
+    result = ((processStream(filename, entParser) == XMLWF_ERROR_NONE)
+                  ? XML_STATUS_OK
+                  : XML_STATUS_ERROR);
     break;
   }
   free(s);
@@ -205,7 +216,7 @@ externalEntityRefFilemap(XML_Parser parser, const XML_Char *context,
   return result;
 }
 
-static int
+static xmlwf_error
 processStream(const XML_Char *filename, XML_Parser parser) {
   /* passing NULL for filename means read input from stdin */
   int fd = 0; /* 0 is the fileno for stdin */
@@ -214,7 +225,7 @@ processStream(const XML_Char *filename, XML_Parser parser) {
     fd = topen(filename, O_BINARY | O_RDONLY);
     if (fd < 0) {
       tperror(filename);
-      return 0;
+      return XMLWF_ERROR_IO;
     }
   }
   for (;;) {
@@ -225,21 +236,23 @@ processStream(const XML_Char *filename, XML_Parser parser) {
         close(fd);
       ftprintf(stderr, T("%s: out of memory\n"),
                filename != NULL ? filename : T("xmlwf"));
-      return 0;
+      return XMLWF_ERROR_NO_MEMORY;
     }
     nread = EXPAT_read(fd, buf, (EXPAT_read_req_t)g_read_size_bytes);
     if (nread < 0) {
       tperror(filename != NULL ? filename : T("STDIN"));
       if (filename != NULL)
         close(fd);
-      return 0;
+      return XMLWF_ERROR_IO;
     }
     if (XML_ParseBuffer64(parser, nread, (nread == 0) ? XML_TRUE : XML_FALSE)
         == XML_STATUS_ERROR) {
       reportError(parser, filename != NULL ? filename : T("STDIN"));
       if (filename != NULL)
         close(fd);
-      return 0;
+      return (XML_GetErrorCode(parser) == XML_ERROR_NO_MEMORY)
+                 ? XMLWF_ERROR_NO_MEMORY
+                 : XMLWF_ERROR_XML;
     }
     if (nread == 0) {
       if (filename != NULL)
@@ -247,7 +260,7 @@ processStream(const XML_Char *filename, XML_Parser parser) {
       break;
     }
   }
-  return 1;
+  return XMLWF_ERROR_NONE;
 }
 
 static int
@@ -261,20 +274,20 @@ externalEntityRefStream(XML_Parser parser, const XML_Char *context,
   UNUSED_P(publicId);
   filename = resolveSystemId(base, systemId, &s);
   XML_SetBase(entParser, filename);
-  ret = processStream(filename, entParser);
+  ret = ((processStream(filename, entParser) == XMLWF_ERROR_NONE) ? 1 : 0);
   free(s);
   XML_ParserFree(entParser);
   return ret;
 }
 
-bool
+xmlwf_error
 XML_ProcessFile(XML_Parser parser, const XML_Char *filename, unsigned flags) {
-  int result;
+  xmlwf_error result = XMLWF_ERROR_NONE;
 
   if (! XML_SetBase(parser, filename)) {
     ftprintf(stderr, T("%s: out of memory\n"),
              filename ? filename : T("STDIN"));
-    return false;
+    return XMLWF_ERROR_NO_MEMORY;
   }
 
   if (flags & XML_EXTERNAL_ENTITIES)
@@ -282,16 +295,20 @@ XML_ProcessFile(XML_Parser parser, const XML_Char *filename, unsigned flags) {
                                                 ? externalEntityRefFilemap
                                                 : externalEntityRefStream);
   if (flags & XML_MAP_FILE) {
-    int filemapRes;
+    xmlwf_error filemapRes;
     PROCESS_ARGS args;
     args.retPtr = &result;
     args.parser = parser;
     filemapRes = filemap(filename, processFile, &args);
     switch (filemapRes) {
-    case 0:
-      result = 0;
+    case XMLWF_ERROR_NONE:
+      break; // i.e. use `result` as written through `retPtr`
+    case XMLWF_ERROR_NO_MEMORY:
+    case XMLWF_ERROR_IO:
+    case XMLWF_ERROR_XML:
+      result = filemapRes;
       break;
-    case 2:
+    case XMLWF_ERROR_TOO_BIG:
       ftprintf(stderr,
                T("%s: file too large for memory-mapping")
                    T(", switching to streaming\n"),
@@ -301,5 +318,5 @@ XML_ProcessFile(XML_Parser parser, const XML_Char *filename, unsigned flags) {
     }
   } else
     result = processStream(filename, parser);
-  return (bool)result;
+  return result;
 }

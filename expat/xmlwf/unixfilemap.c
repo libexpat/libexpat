@@ -63,7 +63,7 @@
 #  define XML_FMT_STR "s"
 #endif
 
-int
+xmlwf_error
 filemap(const tchar *name,
         void (*processor)(const void *, size_t, const tchar *, void *arg),
         void *arg) {
@@ -75,21 +75,21 @@ filemap(const tchar *name,
   fd = topen(name, O_RDONLY);
   if (fd < 0) {
     tperror(name);
-    return 0;
+    return XMLWF_ERROR_IO;
   }
   if (fstat(fd, &sb) < 0) {
     tperror(name);
     close(fd);
-    return 0;
+    return XMLWF_ERROR_IO;
   }
   if (! S_ISREG(sb.st_mode)) {
     close(fd);
     fprintf(stderr, "%" XML_FMT_STR ": not a regular file\n", name);
-    return 0;
+    return XMLWF_ERROR_IO;
   }
   if (sb.st_size < 0 || (uint64_t)sb.st_size > SIZE_MAX) {
     close(fd);
-    return 2; /* Cannot be passed to XML_Parse64 in one go */
+    return XMLWF_ERROR_TOO_BIG; /* Cannot be passed to XML_Parse64 in one go */
   }
 
   nbytes = sb.st_size;
@@ -98,16 +98,16 @@ filemap(const tchar *name,
     static const char c = '\0';
     processor(&c, 0, name, arg);
     close(fd);
-    return 1;
+    return XMLWF_ERROR_NONE;
   }
   p = mmap(NULL, nbytes, PROT_READ, MAP_FILE | MAP_PRIVATE, fd, (off_t)0);
   if (p == MAP_FAILED) {
     tperror(name);
     close(fd);
-    return 0;
+    return XMLWF_ERROR_IO;
   }
   processor(p, nbytes, name, arg);
   munmap(p, nbytes);
   close(fd);
-  return 1;
+  return XMLWF_ERROR_NONE;
 }

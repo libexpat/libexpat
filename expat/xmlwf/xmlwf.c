@@ -72,6 +72,7 @@
 #  include <unistd.h> // for close
 #endif
 
+#include "errors.h" // for xmlwf_error
 #include "expat.h"
 #include "codepage.h"
 #include "internal.h" /* for UNUSED_P only */
@@ -1418,8 +1419,9 @@ tmain(int argc, XML_Char **argv) {
     }
     if (windowsCodePages)
       XML_SetUnknownEncodingHandler(parser, unknownEncoding, 0);
-    const bool processingSuccess
+    const xmlwf_error processingError
         = XML_ProcessFile(parser, useStdin ? NULL : argv[i], processFlags);
+    const bool processingSuccess = (processingError == XMLWF_ERROR_NONE);
     bool closingSuccess = true;
     if (outputDir) {
       if (outputType == 'm')
@@ -1438,8 +1440,12 @@ tmain(int argc, XML_Char **argv) {
       //       Failure to close happened after failure to process.
       if (! closingSuccess)
         exitCode = XMLWF_EXIT_OUTPUT_ERROR;
-      else if (! processingSuccess)
-        exitCode = XMLWF_EXIT_NOT_WELLFORMED;
+      else if (! processingSuccess) {
+        if (processingError == XMLWF_ERROR_NO_MEMORY)
+          exitCode = XMLWF_EXIT_INTERNAL_ERROR;
+        else
+          exitCode = XMLWF_EXIT_NOT_WELLFORMED;
+      }
 
       cleanupUserData(&userData);
       if (! continueOnError) {

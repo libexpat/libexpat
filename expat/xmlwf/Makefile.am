@@ -52,6 +52,7 @@ endif
 EXTRA_DIST = \
     codepage.h \
     ct.c \
+    errors.h \
     filemap.h \
     readfilemap.c \
     unixfilemap.c \

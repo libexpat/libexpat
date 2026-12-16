@@ -56,7 +56,7 @@
 
 static void win32perror(const TCHAR *);
 
-int
+xmlwf_error
 filemap(const TCHAR *name,
         void (*processor)(const void *, size_t, const TCHAR *, void *arg),
         void *arg) {
@@ -70,43 +70,43 @@ filemap(const TCHAR *name,
                  FILE_FLAG_SEQUENTIAL_SCAN, NULL);
   if (f == INVALID_HANDLE_VALUE) {
     win32perror(name);
-    return 0;
+    return XMLWF_ERROR_IO;
   }
   size = GetFileSize(f, &sizeHi);
   if (size == (DWORD)-1) {
     win32perror(name);
     CloseHandle(f);
-    return 0;
+    return XMLWF_ERROR_IO;
   }
   if (sizeHi || (size > SIZE_MAX)) {
     CloseHandle(f);
-    return 2; /* Cannot be passed to XML_Parse64 in one go */
+    return XMLWF_ERROR_TOO_BIG; /* Cannot be passed to XML_Parse64 in one go */
   }
   /* CreateFileMapping barfs on zero length files */
   if (size == 0) {
     static const char c = '\0';
     processor(&c, 0, name, arg);
     CloseHandle(f);
-    return 1;
+    return XMLWF_ERROR_NONE;
   }
   m = CreateFileMapping(f, NULL, PAGE_READONLY, 0, 0, NULL);
   if (m == NULL) {
     win32perror(name);
     CloseHandle(f);
-    return 0;
+    return XMLWF_ERROR_IO;
   }
   p = MapViewOfFile(m, FILE_MAP_READ, 0, 0, 0);
   if (p == NULL) {
     win32perror(name);
     CloseHandle(m);
     CloseHandle(f);
-    return 0;
+    return XMLWF_ERROR_IO;
   }
   processor(p, size, name, arg);
   UnmapViewOfFile(p);
   CloseHandle(m);
   CloseHandle(f);
-  return 1;
+  return XMLWF_ERROR_NONE;
 }
 
 static void
