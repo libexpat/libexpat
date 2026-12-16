@@ -124,8 +124,8 @@ jobs:
 
     - name: Install build dependencies (Clang-based MinGW toolchain)
       run: |-
-        version=20261202  # with LLVM/Clang 23.1.6
-        sha256sum=a6e2251b0e80035795726afe6b8f5be7c095826ff28434188ce18c4b82f0802b
+        version=20261215  # with LLVM/Clang 23.1.8
+        sha256sum=7f4e94c4c3a22644d55d161c15c3c0cb4aae2373a83af87e460bb8c0af7058be
 
         dirname="llvm-mingw-${version}-ucrt-ubuntu-22.04-x86_64"
         tarball="${dirname}.tar.xz"
