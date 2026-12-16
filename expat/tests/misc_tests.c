@@ -455,6 +455,60 @@ START_TEST(test_misc_utf16_conversion) {
 }
 END_TEST
 
+// Test based on an idea by Nick Wellnhofer
+static int
+processBadExternalUtf16Reference(XML_Parser parser, const XML_Char *context,
+                                 const XML_Char *base, const XML_Char *systemId,
+                                 const XML_Char *publicId) {
+  UNUSED_P(base);
+  UNUSED_P(systemId);
+  UNUSED_P(publicId);
+
+  // This is a UTF-16LE BOM (two bytes), ']' (two bytes), and an incomplete
+  // character
+  const char doc[] = "\xff\xfe\x5d\x00\x41";
+
+  XML_Parser subParser = XML_ExternalEntityParserCreate(parser, context, NULL);
+  assert_true(subParser != NULL);
+
+  assert_true(XML_Parse64_SINGLE_BYTES(subParser, doc,
+                                       sizeof(doc) - /*terminator*/ 1,
+                                       /*isFinal=*/XML_TRUE)
+              == XML_STATUS_ERROR);
+  assert_true(XML_GetErrorCode(subParser) == XML_ERROR_UNCLOSED_TOKEN);
+
+  XML_ParserFree(subParser);
+
+  return XML_STATUS_ERROR;
+}
+
+START_TEST(test_misc_bad_external_utf16) {
+  const char *const doc = "<!DOCTYPE doc [\n"
+                          "  <!ENTITY utf16le SYSTEM 'one'>\n"
+                          "]>\n"
+                          "<doc>&utf16le;</doc>\n";
+
+  XML_Parser parser = XML_ParserCreate(NULL);
+  assert_true(parser != NULL);
+  XML_SetExternalEntityRefHandler(parser, processBadExternalUtf16Reference);
+
+#if XML_GE == 1
+  const enum XML_Error expectedError = XML_ERROR_EXTERNAL_ENTITY_HANDLING;
+#else
+  const enum XML_Error expectedError = XML_ERROR_NONE;
+#endif
+  const enum XML_Status expectedStatus
+      = ((expectedError == XML_ERROR_NONE) ? XML_STATUS_OK : XML_STATUS_ERROR);
+
+  assert_true(
+      XML_Parse64_SINGLE_BYTES(parser, doc, strlen(doc), /*isFinal=*/XML_TRUE)
+      == expectedStatus);
+  assert_true(XML_GetErrorCode(parser) == expectedError);
+
+  XML_ParserFree(parser);
+}
+END_TEST
+
 START_TEST(test_misc_stop_during_end_handler_issue_240_1) {
   XML_Parser parser;
   DataIssue240 *mydata;
@@ -1746,6 +1800,7 @@ make_miscellaneous_test_case(Suite *s) {
   tcase_add_test(tc_misc, test_misc_utf16_no_trailing_high_surrogate);
   tcase_add_test(tc_misc, test_misc_utf16le);
   tcase_add_test(tc_misc, test_misc_utf16_conversion);
+  tcase_add_test(tc_misc, test_misc_bad_external_utf16);
   tcase_add_test(tc_misc, test_misc_stop_during_end_handler_issue_240_1);
   tcase_add_test(tc_misc, test_misc_stop_during_end_handler_issue_240_2);
   tcase_add_test__ifdef_xml_dtd(
