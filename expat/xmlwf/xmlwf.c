@@ -1440,8 +1440,12 @@ tmain(int argc, XML_Char **argv) {
       //       Failure to close happened after failure to process.
       if (! closingSuccess)
         exitCode = XMLWF_EXIT_OUTPUT_ERROR;
-      else if (! processingSuccess)
-        exitCode = XMLWF_EXIT_NOT_WELLFORMED;
+      else if (! processingSuccess) {
+        if (processingError == XMLWF_ERROR_NO_MEMORY)
+          exitCode = XMLWF_EXIT_INTERNAL_ERROR;
+        else
+          exitCode = XMLWF_EXIT_NOT_WELLFORMED;
+      }
 
       cleanupUserData(&userData);
       if (! continueOnError) {
