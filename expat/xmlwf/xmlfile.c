@@ -178,7 +178,7 @@ static int
 externalEntityRefFilemap(XML_Parser parser, const XML_Char *context,
                          const XML_Char *base, const XML_Char *systemId,
                          const XML_Char *publicId) {
-  int result = 1;
+  int result = XML_STATUS_OK;
   XML_Char *s;
   const XML_Char *filename;
   XML_Parser entParser = XML_ExternalEntityParserCreate(parser, context, NULL);
@@ -193,19 +193,22 @@ externalEntityRefFilemap(XML_Parser parser, const XML_Char *context,
   filemapRes = filemap(filename, processFile, &args);
   switch (filemapRes) {
   case XMLWF_ERROR_NONE:
-    result = (processorError == XMLWF_ERROR_NONE) ? 1 : 0;
+    result = (processorError == XMLWF_ERROR_NONE) ? XML_STATUS_OK
+                                                  : XML_STATUS_ERROR;
     break;
   case XMLWF_ERROR_NO_MEMORY:
   case XMLWF_ERROR_IO:
   case XMLWF_ERROR_XML:
-    result = 0;
+    result = XML_STATUS_ERROR;
     break;
   case XMLWF_ERROR_TOO_BIG:
     ftprintf(stderr,
              T("%s: file too large for memory-mapping")
                  T(", switching to streaming\n"),
              filename);
-    result = ((processStream(filename, entParser) == XMLWF_ERROR_NONE) ? 1 : 0);
+    result = ((processStream(filename, entParser) == XMLWF_ERROR_NONE)
+                  ? XML_STATUS_OK
+                  : XML_STATUS_ERROR);
     break;
   }
   free(s);
