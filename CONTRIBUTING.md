@@ -85,6 +85,8 @@ Specific examples of things known to *not* be welcome:
   - conform to C99,
   - check returns from `malloc`/`realloc` for `NULL`,
   - not use recursion (when it can be controlled by user input),
+  - not introduce new global variables
+    (but use [`XML_SetUserData`](https://libexpat.github.io/doc/api/latest/#XML_SetUserData)),
   - pair bugfixes with new dedicated unittests (to detect and avoid future regressions),
   - have integer overflow in mind,
   - have undefined behavior in mind, and
