@@ -56,6 +56,7 @@
 #  include "winconfig.h"
 #endif
 
+#include "errors.h" // for xmlwf_error
 #include "expat.h"
 #include "internal.h" /* for UNUSED_P only */
 #include "xmlfile.h"
@@ -92,7 +93,7 @@ typedef struct {
   int *retPtr;
 } PROCESS_ARGS;
 
-static int processStream(const XML_Char *filename, XML_Parser parser);
+static xmlwf_error processStream(const XML_Char *filename, XML_Parser parser);
 
 static void
 reportError(XML_Parser parser, const XML_Char *filename) {
@@ -197,7 +198,7 @@ externalEntityRefFilemap(XML_Parser parser, const XML_Char *context,
              T("%s: file too large for memory-mapping")
                  T(", switching to streaming\n"),
              filename);
-    result = processStream(filename, entParser);
+    result = ((processStream(filename, entParser) == XMLWF_ERROR_NONE) ? 1 : 0);
     break;
   }
   free(s);
@@ -205,7 +206,7 @@ externalEntityRefFilemap(XML_Parser parser, const XML_Char *context,
   return result;
 }
 
-static int
+static xmlwf_error
 processStream(const XML_Char *filename, XML_Parser parser) {
   /* passing NULL for filename means read input from stdin */
   int fd = 0; /* 0 is the fileno for stdin */
@@ -214,7 +215,7 @@ processStream(const XML_Char *filename, XML_Parser parser) {
     fd = topen(filename, O_BINARY | O_RDONLY);
     if (fd < 0) {
       tperror(filename);
-      return 0;
+      return XMLWF_ERROR_IO;
     }
   }
   for (;;) {
@@ -225,21 +226,23 @@ processStream(const XML_Char *filename, XML_Parser parser) {
         close(fd);
       ftprintf(stderr, T("%s: out of memory\n"),
                filename != NULL ? filename : T("xmlwf"));
-      return 0;
+      return XMLWF_ERROR_NO_MEMORY;
     }
     nread = EXPAT_read(fd, buf, (EXPAT_read_req_t)g_read_size_bytes);
     if (nread < 0) {
       tperror(filename != NULL ? filename : T("STDIN"));
       if (filename != NULL)
         close(fd);
-      return 0;
+      return XMLWF_ERROR_IO;
     }
     if (XML_ParseBuffer64(parser, nread, (nread == 0) ? XML_TRUE : XML_FALSE)
         == XML_STATUS_ERROR) {
       reportError(parser, filename != NULL ? filename : T("STDIN"));
       if (filename != NULL)
         close(fd);
-      return 0;
+      return (XML_GetErrorCode(parser) == XML_ERROR_NO_MEMORY)
+                 ? XMLWF_ERROR_NO_MEMORY
+                 : XMLWF_ERROR_XML;
     }
     if (nread == 0) {
       if (filename != NULL)
@@ -247,7 +250,7 @@ processStream(const XML_Char *filename, XML_Parser parser) {
       break;
     }
   }
-  return 1;
+  return XMLWF_ERROR_NONE;
 }
 
 static int
@@ -261,7 +264,7 @@ externalEntityRefStream(XML_Parser parser, const XML_Char *context,
   UNUSED_P(publicId);
   filename = resolveSystemId(base, systemId, &s);
   XML_SetBase(entParser, filename);
-  ret = processStream(filename, entParser);
+  ret = ((processStream(filename, entParser) == XMLWF_ERROR_NONE) ? 1 : 0);
   free(s);
   XML_ParserFree(entParser);
   return ret;
@@ -296,10 +299,10 @@ XML_ProcessFile(XML_Parser parser, const XML_Char *filename, unsigned flags) {
                T("%s: file too large for memory-mapping")
                    T(", switching to streaming\n"),
                filename);
-      result = processStream(filename, parser);
+      result = (processStream(filename, parser) == XMLWF_ERROR_NONE);
       break;
     }
   } else
-    result = processStream(filename, parser);
+    result = (processStream(filename, parser) == XMLWF_ERROR_NONE);
   return (bool)result;
 }
