@@ -181,7 +181,7 @@ externalEntityRefFilemap(XML_Parser parser, const XML_Char *context,
   XML_Char *s;
   const XML_Char *filename;
   XML_Parser entParser = XML_ExternalEntityParserCreate(parser, context, NULL);
-  int filemapRes;
+  xmlwf_error filemapRes;
   PROCESS_ARGS args;
   UNUSED_P(publicId);
   args.retPtr = &result;
@@ -190,10 +190,14 @@ externalEntityRefFilemap(XML_Parser parser, const XML_Char *context,
   XML_SetBase(entParser, filename);
   filemapRes = filemap(filename, processFile, &args);
   switch (filemapRes) {
-  case 0:
+  case XMLWF_ERROR_NONE:
+    break;
+  case XMLWF_ERROR_NO_MEMORY:
+  case XMLWF_ERROR_IO:
+  case XMLWF_ERROR_XML:
     result = 0;
     break;
-  case 2:
+  case XMLWF_ERROR_TOO_BIG:
     ftprintf(stderr,
              T("%s: file too large for memory-mapping")
                  T(", switching to streaming\n"),
@@ -285,16 +289,20 @@ XML_ProcessFile(XML_Parser parser, const XML_Char *filename, unsigned flags) {
                                                 ? externalEntityRefFilemap
                                                 : externalEntityRefStream);
   if (flags & XML_MAP_FILE) {
-    int filemapRes;
+    xmlwf_error filemapRes;
     PROCESS_ARGS args;
     args.retPtr = &result;
     args.parser = parser;
     filemapRes = filemap(filename, processFile, &args);
     switch (filemapRes) {
-    case 0:
+    case XMLWF_ERROR_NONE:
+      break;
+    case XMLWF_ERROR_NO_MEMORY:
+    case XMLWF_ERROR_IO:
+    case XMLWF_ERROR_XML:
       result = 0;
       break;
-    case 2:
+    case XMLWF_ERROR_TOO_BIG:
       ftprintf(stderr,
                T("%s: file too large for memory-mapping")
                    T(", switching to streaming\n"),

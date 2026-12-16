@@ -86,7 +86,7 @@
 #include "xmltchar.h"
 #include "filemap.h"
 
-int
+xmlwf_error
 filemap(const tchar *name,
         void (*processor)(const void *, size_t, const tchar *, void *arg),
         void *arg) {
@@ -99,21 +99,21 @@ filemap(const tchar *name,
   fd = topen(name, O_RDONLY | O_BINARY);
   if (fd < 0) {
     tperror(name);
-    return 0;
+    return XMLWF_ERROR_IO;
   }
   if (fstat(fd, &sb) < 0) {
     tperror(name);
     close(fd);
-    return 0;
+    return XMLWF_ERROR_IO;
   }
   if (! S_ISREG(sb.st_mode)) {
     ftprintf(stderr, T("%s: not a regular file\n"), name);
     close(fd);
-    return 0;
+    return XMLWF_ERROR_IO;
   }
   if (sb.st_size < 0 || (uint64_t)sb.st_size > SIZE_MAX) {
     close(fd);
-    return 2; /* Cannot be passed to XML_Parse64 in one go */
+    return XMLWF_ERROR_TOO_BIG; /* Cannot be passed to XML_Parse64 in one go */
   }
 
   nbytes = sb.st_size;
@@ -122,29 +122,29 @@ filemap(const tchar *name,
     static const char c = '\0';
     processor(&c, 0, name, arg);
     close(fd);
-    return 1;
+    return XMLWF_ERROR_NONE;
   }
   p = malloc(nbytes);
   if (! p) {
     ftprintf(stderr, T("%s: out of memory\n"), name);
     close(fd);
-    return 0;
+    return XMLWF_ERROR_NO_MEMORY;
   }
   n = EXPAT_read(fd, p, (EXPAT_read_req_t)nbytes);
   if (n < 0) {
     tperror(name);
     free(p);
     close(fd);
-    return 0;
+    return XMLWF_ERROR_IO;
   }
   if (n != (EXPAT_read_count_t)nbytes) {
     ftprintf(stderr, T("%s: read unexpected number of bytes\n"), name);
     free(p);
     close(fd);
-    return 0;
+    return XMLWF_ERROR_IO;
   }
   processor(p, nbytes, name, arg);
   free(p);
   close(fd);
-  return 1;
+  return XMLWF_ERROR_NONE;
 }

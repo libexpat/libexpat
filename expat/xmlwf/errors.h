@@ -39,6 +39,7 @@ typedef enum {
   XMLWF_ERROR_NO_MEMORY,
   XMLWF_ERROR_IO,
   XMLWF_ERROR_XML,
+  XMLWF_ERROR_TOO_BIG,
 } xmlwf_error;
 
 #endif // ! defined(XMLWF_ERRORS_H)
