@@ -41,7 +41,7 @@ if WITH_EXAMPLES
 SUBDIRS += examples
 endif
 if WITH_TESTS
-SUBDIRS += tests  
+SUBDIRS += tests
 endif
 if WITH_XMLWF
 SUBDIRS += gennmtab xmlwf doc
