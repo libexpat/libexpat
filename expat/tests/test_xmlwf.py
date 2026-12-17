@@ -57,7 +57,7 @@ def on_off(truth: bool) -> str:
     return "ON" if truth else "OFF"
 
 
-def xmlwf(args: list[str]) -> tuple[int, str, str]:
+def xmlwf(args: list[str]) -> tuple[ExitCode, str, str]:
     completed = subprocess.run(
         ["xmlwf", *args], capture_output=True, check=False, text=True
     )
