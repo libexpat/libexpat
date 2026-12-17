@@ -509,6 +509,19 @@ START_TEST(test_misc_bad_external_utf16) {
 }
 END_TEST
 
+// Idea by Nick Wellnhofer
+START_TEST(test_misc_incomplete_utf16) {
+  XML_Parser parser = XML_ParserCreate(NULL);
+  const char doc[] = "\xff\xfe\x3c\x00\x61\x00\x2f\x00\x3e\x00\x0d\x00\x0d";
+  assert_true(XML_Parse64_SINGLE_BYTES(parser, doc,
+                                       sizeof(doc) - /*terminator*/ 1,
+                                       /*isFinal=*/XML_TRUE)
+              == XML_STATUS_ERROR);
+  assert_true(XML_GetErrorCode(parser) == XML_ERROR_UNCLOSED_TOKEN);
+  XML_ParserFree(parser);
+}
+END_TEST
+
 START_TEST(test_misc_stop_during_end_handler_issue_240_1) {
   XML_Parser parser;
   DataIssue240 *mydata;
@@ -2003,6 +2016,7 @@ make_miscellaneous_test_case(Suite *s) {
   tcase_add_test(tc_misc, test_misc_utf16le);
   tcase_add_test(tc_misc, test_misc_utf16_conversion);
   tcase_add_test(tc_misc, test_misc_bad_external_utf16);
+  tcase_add_test(tc_misc, test_misc_incomplete_utf16);
   tcase_add_test(tc_misc, test_misc_stop_during_end_handler_issue_240_1);
   tcase_add_test(tc_misc, test_misc_stop_during_end_handler_issue_240_2);
   tcase_add_test__ifdef_xml_dtd(
