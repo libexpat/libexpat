@@ -77,6 +77,7 @@
 #include "codepage.h"
 #include "internal.h" /* for UNUSED_P only */
 #include "fallthrough.h"
+#include "userdata.h"
 #include "xmlfile.h"
 #include "xmltchar.h"
 
@@ -109,20 +110,12 @@ enum ExitCode {
 };
 
 /* Structures for handler user data */
-typedef struct NotationList {
+struct NotationList {
   struct NotationList *next;
   const XML_Char *notationName;
   const XML_Char *systemId;
   const XML_Char *publicId;
-} NotationList;
-
-typedef struct xmlwfUserData {
-  const int outputType;
-  int fd;
-  FILE *fp;
-  NotationList *notationListHead;
-  const XML_Char *currentDoctypeName;
-} XmlwfUserData;
+};
 
 /* This ensures proper sorting. */
 
