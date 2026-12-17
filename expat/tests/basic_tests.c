@@ -4393,6 +4393,47 @@ START_TEST(test_bad_ignore_section) {
 }
 END_TEST
 
+/* Test that "]]]>" closes an IGNORE section */
+START_TEST(test_ignore_section_closed_by_rsqb_rsqb_rsqb_gt) {
+  const char *const text = "<!DOCTYPE d SYSTEM 'foo'>\n"
+                           "<d/>";
+  const struct {
+    const char *external;
+    int external_len;
+  } cases[] = {
+      {"<![IGNORE[]]]>", -1},
+      {"<![IGNORE[ ]]]>", -1},
+      {"<![IGNORE[ ]]]]]>", -1},
+      {"<![IGNORE[ <![ ]]]> ]]]>", -1},
+      {"<![IGNORE[ ]]]><!ENTITY e 'v'><![IGNORE[ ]]>", -1},
+      {"<![IGNORE[ ]]]><!ENTITY e ']]>'>", -1},
+      /* <![IGNORE[ ]]]> */
+      {"\xff\xfe<\0!\0[\0I\0G\0N\0O\0R\0E\0[\0 \0]\0]\0]\0>\0", 32},
+  };
+
+  for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+    set_subtest("%s", cases[i].external);
+    ExtTest2 test_data
+        = {cases[i].external,
+           (cases[i].external_len >= 0) ? cases[i].external_len
+                                        : (int)strlen(cases[i].external),
+           NULL, NULL};
+
+    XML_Parser parser = XML_ParserCreate(NULL);
+    assert_true(parser != NULL);
+    XML_SetParamEntityParsing(parser, XML_PARAM_ENTITY_PARSING_ALWAYS);
+    XML_SetExternalEntityRefHandler(parser, external_entity_loader2);
+    XML_SetUserData(parser, &test_data);
+
+    if (XML_Parse_SINGLE_BYTES(parser, text, (int)strlen(text), XML_TRUE)
+        != XML_STATUS_OK)
+      xml_failure(parser);
+
+    XML_ParserFree(parser);
+  }
+}
+END_TEST
+
 struct bom_testdata {
   const char *external;
   int split;
@@ -7916,6 +7957,8 @@ make_basic_test_case(Suite *s) {
   tcase_add_test__ifdef_xml_dtd(tc_basic, test_ignore_section_utf16);
   tcase_add_test__ifdef_xml_dtd(tc_basic, test_ignore_section_utf16_be);
   tcase_add_test__ifdef_xml_dtd(tc_basic, test_bad_ignore_section);
+  tcase_add_test__ifdef_xml_dtd(
+      tc_basic, test_ignore_section_closed_by_rsqb_rsqb_rsqb_gt);
   tcase_add_test__ifdef_xml_dtd(tc_basic, test_external_bom_consumed);
   tcase_add_test__ifdef_xml_dtd(tc_basic, test_external_entity_values);
   tcase_add_test__ifdef_xml_dtd(tc_basic, test_ext_entity_not_standalone);

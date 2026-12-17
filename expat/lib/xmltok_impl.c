@@ -1446,6 +1446,9 @@ PREFIX(ignoreSectionTok)(const ENCODING *enc, const char *ptr, const char *end,
             return XML_TOK_IGNORE_SECT;
           }
           --level;
+        } else {
+          /* The second ']' could be the start of "]]>", e.g. with "]]]>" */
+          ptr -= MINBPC(enc);
         }
       }
       break;
