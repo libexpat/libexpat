@@ -56,6 +56,7 @@ EXTRA_DIST = \
     filemap.h \
     readfilemap.c \
     unixfilemap.c \
+    userdata.h \
     win32filemap.c \
     xmlfile.h \
     xmlmime.c \
