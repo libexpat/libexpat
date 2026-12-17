@@ -7097,8 +7097,8 @@ epilogProcessor(XML_Parser parser, const char *s, const char *end,
         if (parser->m_parsingStatus.parsing == XML_FINISHED)
           return XML_ERROR_ABORTED;
       }
-      *nextPtr = next;
-      return XML_ERROR_NONE;
+      s = next;
+      continue;
     case XML_TOK_NONE:
       *nextPtr = s;
       return XML_ERROR_NONE;
