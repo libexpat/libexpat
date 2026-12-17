@@ -1257,6 +1257,8 @@ tmain(int argc, XML_Char **argv) {
 
     XmlwfUserData userData = {outputType, -1, NULL, NULL, NULL};
 
+    XML_SetUserData(parser, &userData);
+
     if (attackMaximumAmplification != -1.0f) {
 #if XML_GE == 1
       XML_SetBillionLaughsAttackProtectionMaximumAmplification(
@@ -1370,7 +1372,6 @@ tmain(int argc, XML_Char **argv) {
 #ifdef XML_UNICODE
       puttc(0xFEFF, userData.fp);
 #endif
-      XML_SetUserData(parser, &userData);
       switch (outputType) {
       case 'm':
         XML_UseParserAsHandlerArg(parser);
