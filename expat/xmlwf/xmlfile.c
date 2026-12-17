@@ -182,6 +182,8 @@ externalEntityRefFilemap(XML_Parser parser, const XML_Char *context,
   XML_Char *s;
   const XML_Char *filename;
   XML_Parser entParser = XML_ExternalEntityParserCreate(parser, context, NULL);
+  if (entParser == NULL)
+    return XML_STATUS_ERROR;
   xmlwf_error filemapRes;
   PROCESS_ARGS args;
   UNUSED_P(publicId);
@@ -271,6 +273,8 @@ externalEntityRefStream(XML_Parser parser, const XML_Char *context,
   const XML_Char *filename;
   int ret;
   XML_Parser entParser = XML_ExternalEntityParserCreate(parser, context, 0);
+  if (entParser == NULL)
+    return XML_STATUS_ERROR;
   UNUSED_P(publicId);
   filename = resolveSystemId(base, systemId, &s);
   XML_SetBase(entParser, filename);
