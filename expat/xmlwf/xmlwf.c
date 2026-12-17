@@ -425,6 +425,8 @@ cleanupUserData(XmlwfUserData *userData) {
   free((void *)userData->currentDoctypeName);
   userData->currentDoctypeName = NULL;
   freeNotations(userData);
+  free(userData->rootDoctypeSysid);
+  userData->rootDoctypeSysid = NULL;
 }
 
 static int
@@ -591,6 +593,62 @@ defaultProcessingInstruction(void *userData, const XML_Char *target,
   UNUSED_P(target);
   UNUSED_P(data);
   XML_DefaultCurrent(userData);
+}
+
+static void
+defaultStartDoctypeDecl(void *userData, const XML_Char *doctypeName,
+                        const XML_Char *sysid, const XML_Char *pubid,
+                        int has_internal_subset) {
+  XML_Parser parser = userData;
+  assert(parser != NULL);
+  XmlwfUserData *const xmlwfUserData = XML_GetUserData(parser);
+  assert(xmlwfUserData != NULL);
+
+  if (sysid && parser == xmlwfUserData->rootParser)
+    xmlwfUserData->rootDoctypeSysid = xcsdup(sysid);
+
+  FILE *const fp = xmlwfUserData->fp;
+  if (fp) {
+    fputts(T("<!DOCTYPE "), fp);
+    fputts(doctypeName, fp);
+
+    // NOTE: The public ID needs to go before the system ID if both are set
+    //       according to XML 1.0r5 section 4.2.2 External Entities.
+    if (pubid) {
+      fputts(T(" PUBLIC "), fp);
+      writeLiteral(fp, pubid);
+    }
+
+    if (sysid) {
+      fputts(T(" SYSTEM "), fp);
+      writeLiteral(fp, sysid);
+    }
+
+    if (has_internal_subset) {
+      fputts(T(" ["), fp);
+    } else
+      puttc(T('>'), fp);
+  }
+
+  if (has_internal_subset) {
+    xmlwfUserData->insideInternalSubset = true;
+  }
+}
+
+static void
+defaultEndDoctypeDecl(void *userData) {
+  XmlwfUserData *const xmlwfUserData = XML_GetUserData(userData);
+  assert(xmlwfUserData != NULL);
+
+  FILE *const fp = xmlwfUserData->fp;
+  if (fp) {
+    if (xmlwfUserData->insideInternalSubset)
+      puttc(T(']'), fp);
+    puttc(T('>'), fp);
+  }
+
+  if (xmlwfUserData->insideInternalSubset)
+    xmlwfUserData->insideInternalSubset = false;
 }
 
 static void XMLCALL
@@ -1256,7 +1314,8 @@ tmain(int argc, XML_Char **argv) {
       exit(XMLWF_EXIT_INTERNAL_ERROR);
     }
 
-    XmlwfUserData userData = {outputType, -1, NULL, NULL, NULL};
+    XmlwfUserData userData
+        = {outputType, -1, NULL, NULL, NULL, false, NULL, parser};
 
     XML_SetUserData(parser, &userData);
 
@@ -1392,11 +1451,15 @@ tmain(int argc, XML_Char **argv) {
         break;
       case 'c':
         XML_UseParserAsHandlerArg(parser);
+        // NOTE: The default handler is reset for parameter entity subparsers
+        //       in function `resetSubParserHandlersForCopyMode` in `xmlfile.c`.
         XML_SetDefaultHandler(parser, markup);
         XML_SetElementHandler(parser, defaultStartElement, defaultEndElement);
         XML_SetCharacterDataHandler(parser, defaultCharacterData);
         XML_SetProcessingInstructionHandler(parser,
                                             defaultProcessingInstruction);
+        XML_SetDoctypeDeclHandler(parser, defaultStartDoctypeDecl,
+                                  defaultEndDoctypeDecl);
         break;
       default:
         if (useNamespaces)

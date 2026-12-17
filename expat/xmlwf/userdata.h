@@ -34,6 +34,8 @@
 #if ! defined(XMLWF_USER_DATA_H)
 #  define XMLWF_USER_DATA_H 1
 
+#  include <stdbool.h>
+
 // NOTE: This forwarder is defined in file `xmlwf.c`
 struct NotationList;
 
@@ -45,6 +47,9 @@ typedef struct xmlwfUserData {
   FILE *fp;
   NotationList *notationListHead;
   const XML_Char *currentDoctypeName;
+  bool insideInternalSubset;  // used by copy mode, only
+  XML_Char *rootDoctypeSysid; // used by copy mode, only
+  XML_Parser rootParser;      // used by copy mode, only
 } XmlwfUserData;
 
 #endif // ! defined(XMLWF_USER_DATA_H)
