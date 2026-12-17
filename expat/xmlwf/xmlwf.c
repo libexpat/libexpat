@@ -117,6 +117,7 @@ typedef struct NotationList {
 } NotationList;
 
 typedef struct xmlwfUserData {
+  const int outputType;
   int fd;
   FILE *fp;
   NotationList *notationListHead;
@@ -1261,7 +1262,7 @@ tmain(int argc, XML_Char **argv) {
       exit(XMLWF_EXIT_INTERNAL_ERROR);
     }
 
-    XmlwfUserData userData = {-1, NULL, NULL, NULL};
+    XmlwfUserData userData = {outputType, -1, NULL, NULL, NULL};
 
     if (attackMaximumAmplification != -1.0f) {
 #if XML_GE == 1
