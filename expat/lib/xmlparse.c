@@ -9671,15 +9671,10 @@ nextScaffoldPart(XML_Parser parser) {
       if (dtd->scaffSize > SIZE_MAX / 2u) {
         return -1;
       }
-      /* Detect and prevent integer overflow.
-       * The preprocessor guard addresses the "always false" warning
-       * from -Wtype-limits on platforms where
-       * sizeof(unsigned int) < sizeof(size_t), e.g. on x86_64. */
-#if UINT_MAX >= SIZE_MAX
+      /* Detect and prevent integer overflow. */
       if (dtd->scaffSize > SIZE_MAX / 2u / sizeof(CONTENT_SCAFFOLD)) {
         return -1;
       }
-#endif
 
       temp = REALLOC(parser, dtd->scaffold,
                      dtd->scaffSize * 2 * sizeof(CONTENT_SCAFFOLD));
@@ -9726,18 +9721,13 @@ build_model(XML_Parser parser) {
 
   assert(dtd->scaffCount > 0);
 
-  /* Detect and prevent integer overflow.
-   * The preprocessor guard addresses the "always false" warning
-   * from -Wtype-limits on platforms where
-   * sizeof(unsigned int) < sizeof(size_t), e.g. on x86_64. */
-#if UINT_MAX >= SIZE_MAX
+  /* Detect and prevent integer overflow. */
   if (dtd->scaffCount > SIZE_MAX / sizeof(XML_Content)) {
     return NULL;
   }
   if (dtd->contentStringLen > SIZE_MAX / sizeof(XML_Char)) {
     return NULL;
   }
-#endif
   if (dtd->scaffCount * sizeof(XML_Content)
       > SIZE_MAX - dtd->contentStringLen * sizeof(XML_Char)) {
     return NULL;
