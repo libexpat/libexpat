@@ -57,7 +57,7 @@ def on_off(truth: bool) -> str:
     return "ON" if truth else "OFF"
 
 
-def xmlwf(args: list[str]) -> tuple[int, str, str]:
+def xmlwf(args: list[str]) -> tuple[ExitCode, str, str]:
     completed = subprocess.run(
         ["xmlwf", *args], capture_output=True, check=False, text=True
     )
@@ -162,7 +162,7 @@ class XmlwfArgumentTest(TestCase):
                 """),
             )
 
-    def test_argument_c_for_copy_mode(self):
+    def test_argument_c_for_copy_mode__standalone(self):
         doc = "<p:r xmlns:p='scheme://host.test/'/>"
         for args in (
             ["-c"],
@@ -170,6 +170,94 @@ class XmlwfArgumentTest(TestCase):
             ["-c", "-n"],
         ):
             self.assertTransformedTo(args, doc, doc)
+
+    def test_argument_c_for_copy_mode__nested(self):
+        with (
+            NamedTemporaryFile(mode="w") as tf1,
+            NamedTemporaryFile(mode="w") as tf2,
+            NamedTemporaryFile(mode="w") as tf3,
+            NamedTemporaryFile(mode="w") as tf4,
+            NamedTemporaryFile(mode="w") as tf5,
+            TemporaryDirectory() as directory,
+        ):
+            print(
+                dedent(f"""\
+                    <?xml version='1.0' standalone='no'?>
+                    <!DOCTYPE doc SYSTEM '{tf2.name}' [
+                        <!ELEMENT doc (#PCDATA)>
+                        <!ELEMENT a (#PCDATA)>
+                        <!ENTITY ge1 SYSTEM '{tf3.name}'>
+                        <!ENTITY % pe1 SYSTEM '{tf4.name}'>
+                        %pe1;
+                    ]>
+                    <doc>&ge;</doc>
+                """),
+                end="",
+                file=tf1,
+            )
+            print(
+                dedent(f"""\
+                    <?xml encoding='utf-8'?>
+                    <!ENTITY % pe2 SYSTEM '{tf5.name}'>
+                    <!ELEMENT b (#PCDATA)>
+                    %pe2;
+                """),
+                end="",
+                file=tf2,
+            )
+            print(
+                dedent("""\
+                    <?xml encoding='utf-8'?><a>hello external!</a>
+                """).rstrip(),
+                end="",
+                file=tf3,
+            )
+            print(
+                dedent("""\
+                    <?xml encoding='utf-8'?>
+                    <!ELEMENT c (#PCDATA)>
+                """).rstrip(),
+                end="",
+                file=tf4,
+            )
+            print(
+                dedent("""\
+                    <?xml encoding='utf-8'?>
+                    <!ELEMENT d (#PCDATA)>
+                """),
+                end="",
+                file=tf5,
+            )
+            for tf in (tf1, tf2, tf3, tf4, tf5):
+                tf.flush()
+
+            exit_code, stdout, stderr = xmlwf(
+                ["-c", "-x", "-p", "-d", directory, tf1.name]
+            )
+
+            self.assertEqual(exit_code, ExitCode.SUCCESS)
+            self.assertEqual(stdout, "")
+            self.assertEqual(stderr, "")
+
+            expected_filename = os.path.join(directory, os.path.basename(tf1.name))
+
+            with open(expected_filename) as f:
+                actual_output = f.read()
+
+            self.assertEqual(
+                dedent(f"""\
+                    <?xml version='1.0' standalone='no'?>
+                    <!DOCTYPE doc SYSTEM '{tf2.name}' [
+                        <!ELEMENT doc (#PCDATA)>
+                        <!ELEMENT a (#PCDATA)>
+                        <!ENTITY ge1 SYSTEM '{tf3.name}'>
+                        <!ENTITY % pe1 SYSTEM '{tf4.name}'>
+                        %pe1;
+                    ]>
+                    <doc>&ge;</doc>
+                """),
+                actual_output,
+            )
 
     def test_argument_d_for_output_directory(self):
         self.assertTransformedTo([], "<doc/>", "<doc></doc>")

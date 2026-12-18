@@ -45,6 +45,7 @@
 
 #include "expat_config.h"
 
+#include <assert.h>
 #include <inttypes.h> // PRIu64
 #include <stdio.h>
 #include <stdlib.h>
@@ -61,6 +62,8 @@
 #include "xmlfile.h"
 #include "xmltchar.h"
 #include "filemap.h"
+#include "userdata.h"
+#include "xcs.h"
 
 /* Function "read": */
 #if defined(_MSC_VER)
@@ -174,14 +177,41 @@ resolveSystemId(const XML_Char *base, const XML_Char *systemId,
   return *toFree;
 }
 
+static void
+maybeProduceExternalEntityReference(XML_Parser parentParser,
+                                    const XmlwfUserData *userData,
+                                    const XML_Char *context,
+                                    const XML_Char *systemId) {
+  if (parentParser == userData->rootParser
+      && (context != NULL /* i.e. a general entity */
+          || (userData->insideInternalSubset
+              && (userData->rootDoctypeSysid == NULL
+                  || xcscmp(userData->rootDoctypeSysid, systemId) != 0))))
+    XML_DefaultCurrent(parentParser); // produces `&<context>;` or `%<context>;`
+}
+
+static void
+resetSubParserHandlersForCopyMode(XML_Parser subParser) {
+  XML_SetDefaultHandler(subParser, NULL);
+  XML_SetXmlDeclHandler(subParser, NULL);
+}
+
 static int
 externalEntityRefFilemap(XML_Parser parser, const XML_Char *context,
                          const XML_Char *base, const XML_Char *systemId,
                          const XML_Char *publicId) {
+  XmlwfUserData *const userData = XML_GetUserData(parser);
+  assert(userData != NULL);
   int result = XML_STATUS_OK;
   XML_Char *s;
   const XML_Char *filename;
   XML_Parser entParser = XML_ExternalEntityParserCreate(parser, context, NULL);
+  if (entParser == NULL)
+    return XML_STATUS_ERROR;
+  if (userData->outputType == 'c') {
+    maybeProduceExternalEntityReference(parser, userData, context, systemId);
+    resetSubParserHandlersForCopyMode(entParser);
+  }
   xmlwf_error filemapRes;
   PROCESS_ARGS args;
   UNUSED_P(publicId);
@@ -267,10 +297,18 @@ static int
 externalEntityRefStream(XML_Parser parser, const XML_Char *context,
                         const XML_Char *base, const XML_Char *systemId,
                         const XML_Char *publicId) {
+  XmlwfUserData *const userData = XML_GetUserData(parser);
+  assert(userData != NULL);
   XML_Char *s;
   const XML_Char *filename;
   int ret;
   XML_Parser entParser = XML_ExternalEntityParserCreate(parser, context, 0);
+  if (entParser == NULL)
+    return XML_STATUS_ERROR;
+  if (userData->outputType == 'c') {
+    maybeProduceExternalEntityReference(parser, userData, context, systemId);
+    resetSubParserHandlersForCopyMode(entParser);
+  }
   UNUSED_P(publicId);
   filename = resolveSystemId(base, systemId, &s);
   XML_SetBase(entParser, filename);
