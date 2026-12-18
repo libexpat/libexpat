@@ -1447,7 +1447,8 @@ tmain(int argc, XML_Char **argv) {
       if (! continueOnError) {
         break;
       }
-    }
+    } else
+      cleanupUserData(&userData);
   }
   return exitCode;
 }
