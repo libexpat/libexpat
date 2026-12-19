@@ -4518,9 +4518,10 @@ START_TEST(test_external_entity_values) {
                      "<doc></doc>\n";
   ExtFaults data_004_2[] = {
       {"<!ATTLIST doc a1 CDATA 'value'>", NULL, NULL, XML_ERROR_NONE},
-      {"<!ATTLIST $doc a1 CDATA 'value'>", "Invalid token not faulted", NULL,
-       XML_ERROR_INVALID_TOKEN},
-      {"'wombat", "Unterminated string not faulted", NULL,
+      {"<!ATTLIST \x01"
+       "doc a1 CDATA 'value'>",
+       "Invalid token not faulted", NULL, XML_ERROR_INVALID_TOKEN},
+      {"%wombat", "Unterminated parameter entity ref not faulted", NULL,
        XML_ERROR_UNCLOSED_TOKEN},
       {"\xe2\x82", "Partial UTF-8 character not faulted", NULL,
        XML_ERROR_PARTIAL_CHAR},
@@ -4530,11 +4531,11 @@ START_TEST(test_external_entity_values) {
       {/* UTF-8 BOM */
        "\xEF\xBB\xBF<!ATTLIST doc a1 CDATA 'value'>", NULL, NULL,
        XML_ERROR_NONE},
-      {"<?xml version='1.0' encoding='utf-8'?>\n$",
+      {"<?xml version='1.0' encoding='utf-8'?>\n\x01",
        "Invalid token after text declaration not faulted", NULL,
        XML_ERROR_INVALID_TOKEN},
-      {"<?xml version='1.0' encoding='utf-8'?>\n'wombat",
-       "Unterminated string after text decl not faulted", NULL,
+      {"<?xml version='1.0' encoding='utf-8'?>\n%wombat",
+       "Unterminated parameter entity ref after text decl not faulted", NULL,
        XML_ERROR_UNCLOSED_TOKEN},
       {"<?xml version='1.0' encoding='utf-8'?>\n\xe2\x82",
        "Partial UTF-8 character after text decl not faulted", NULL,
