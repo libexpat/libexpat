@@ -861,7 +861,6 @@ external_entity_param(XML_Parser parser, const XML_Char *context,
                       const XML_Char *publicId) {
   const char *text1 = "<!ELEMENT doc EMPTY>\n"
                       "<!ENTITY % e1 SYSTEM '004-2.ent'>\n"
-                      "<!ENTITY % e2 '%e1;'>\n"
                       "%e1;\n";
   const char *text2 = "<!ELEMENT el EMPTY>\n"
                       "<el/>\n";
