@@ -49,10 +49,20 @@ writeRandomBytes_dev_urandom(void *target, size_t count) {
   bool success = false; /* full count bytes written? */
   size_t bytesWrittenTotal = 0;
 
-  const int fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
+  int flags = O_RDONLY;
+#ifdef O_CLOEXEC
+  flags |= O_CLOEXEC;
+#endif
+  const int fd = open("/dev/urandom", flags);
   if (fd < 0) {
     return false;
   }
+#ifndef O_CLOEXEC
+  if (fcntl(fd, F_SETFD, FD_CLOEXEC) == -1) {
+    close(fd);
+    return false;
+  }
+#endif
 
   ssize_t bytesWrittenMore;
   do {
