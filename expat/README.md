@@ -36,6 +36,7 @@ that it does not and will not support the following environments:
 - LLVM Clang <3.5
 - Microsoft Visual Studio <17.0/2022
   (the oldest version supported by the [official GitHub Actions Windows images](https://github.com/actions/runner-images))
+- HP-UX ([discontinued](https://en.wikipedia.org/wiki/HP-UX))
 
 Windows users can use the
 [`expat-win32bin-*.*.*.{exe,zip}` download](https://github.com/libexpat/libexpat/releases),
