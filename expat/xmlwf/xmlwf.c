@@ -1081,7 +1081,6 @@ tmain(int argc, XML_Char **argv) {
   enum XML_ParamEntityParsing paramEntityParsing
       = XML_PARAM_ENTITY_PARSING_NEVER;
   int useStdin = 0;
-  XmlwfUserData userData = {-1, NULL, NULL, NULL};
 
 #ifdef _MSC_VER
   _CrtSetDbgFlag(_CRTDBG_ALLOC_MEM_DF | _CRTDBG_LEAK_CHECK_DF);
@@ -1261,6 +1260,8 @@ tmain(int argc, XML_Char **argv) {
       tperror(T("Could not instantiate parser"));
       exit(XMLWF_EXIT_INTERNAL_ERROR);
     }
+
+    XmlwfUserData userData = {-1, NULL, NULL, NULL};
 
     if (attackMaximumAmplification != -1.0f) {
 #if XML_GE == 1
