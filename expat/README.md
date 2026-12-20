@@ -28,12 +28,15 @@ are called when the parser discovers the associated structures in the
 document being parsed.  A start tag is an example of the kind of
 structures for which you may register handlers.
 
-Expat supports the following C99 compilers:
+Expat supports many environments with a C99 compiler.
+It should be noted that Expat is not a museum, and
+that it does not and will not support the following environments:
 
-- GNU GCC >=4.5 (for use from C) or GNU GCC >=4.8.1 (for use from C++)
-- LLVM Clang >=3.5
-- Microsoft Visual Studio >=17.0/2022
+- GNU GCC <4.5 (for use from C) or GNU GCC <4.8.1 (for use from C++)
+- LLVM Clang <3.5
+- Microsoft Visual Studio <17.0/2022
   (the oldest version supported by the [official GitHub Actions Windows images](https://github.com/actions/runner-images))
+- HP-UX ([discontinued](https://en.wikipedia.org/wiki/HP-UX))
 
 Windows users can use the
 [`expat-win32bin-*.*.*.{exe,zip}` download](https://github.com/libexpat/libexpat/releases),
