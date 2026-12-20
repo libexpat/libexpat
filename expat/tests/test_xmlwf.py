@@ -175,6 +175,14 @@ class XmlwfArgumentTest(TestCase):
         doc = "<!DOCTYPE doc><doc/>"
         self.assertTransformedTo(["-c"], doc, doc)
 
+    def test_argument_c_for_copy_mode__doctype_with_public_and_system(self):
+        doc = "<!DOCTYPE doc PUBLIC 'one' 'two'><doc/>"
+        self.assertTransformedTo(["-c"], doc, doc)
+
+    def test_argument_c_for_copy_mode__doctype_with_system(self):
+        doc = "<!DOCTYPE doc SYSTEM 'one'><doc/>"
+        self.assertTransformedTo(["-c"], doc, doc)
+
     def test_argument_c_for_copy_mode__nested(self):
         with (
             NamedTemporaryFile(mode="w") as tf1,
