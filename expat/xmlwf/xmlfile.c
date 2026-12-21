@@ -228,7 +228,12 @@ externalEntityRefFilemap(XML_Parser parser, const XML_Char *context,
     XML_ParserFree(entParser);
     return XML_STATUS_ERROR;
   }
-  XML_SetBase(entParser, filename);
+  if (! XML_SetBase(entParser, filename)) {
+    ftprintf(stderr, T("%s: out of memory\n"), filename);
+    free(s);
+    XML_ParserFree(entParser);
+    return XML_STATUS_ERROR;
+  }
   filemapRes = filemap(filename, processFile, &args);
   switch (filemapRes) {
   case XMLWF_ERROR_NONE:
@@ -327,7 +332,12 @@ externalEntityRefStream(XML_Parser parser, const XML_Char *context,
     XML_ParserFree(entParser);
     return XML_STATUS_ERROR;
   }
-  XML_SetBase(entParser, filename);
+  if (! XML_SetBase(entParser, filename)) {
+    ftprintf(stderr, T("%s: out of memory\n"), filename);
+    free(s);
+    XML_ParserFree(entParser);
+    return XML_STATUS_ERROR;
+  }
   ret = ((processStream(filename, entParser) == XMLWF_ERROR_NONE) ? 1 : 0);
   free(s);
   XML_ParserFree(entParser);
