@@ -140,6 +140,8 @@ resolveSystemId(const XML_Char *base, const XML_Char *systemId,
                 XML_Char **toFree) {
   XML_Char *s;
   *toFree = 0;
+  if (! systemId)
+    return NULL;
   if (! base || *systemId == T('/')
 #if defined(_WIN32)
       || *systemId == T('\\')
@@ -154,17 +156,17 @@ resolveSystemId(const XML_Char *base, const XML_Char *systemId,
   /* Detect and prevent integer overflow in the addition (without risking
      underflow) */
   if (baseLen > SIZE_MAX - systemIdLen || baseLen > SIZE_MAX - systemIdLen - 2)
-    return systemId;
+    return NULL;
 
   const size_t charsRequired = baseLen + systemIdLen + 2;
 
   /* Detect and prevent integer overflow in the multiplication */
   if (charsRequired > SIZE_MAX / sizeof(XML_Char))
-    return systemId;
+    return NULL;
 
   *toFree = malloc(charsRequired * sizeof(XML_Char));
   if (! *toFree)
-    return systemId;
+    return NULL;
   tcscpy(*toFree, base);
   s = *toFree;
   if (tcsrchr(s, T('/')))
