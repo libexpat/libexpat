@@ -40,6 +40,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
 jobs:
   mingw_clang:
     name: Compile and test with Clang-based MinGW (${{ matrix.mingw_arch }}, ${{ matrix.name }})
