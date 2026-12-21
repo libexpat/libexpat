@@ -528,6 +528,68 @@ class XmlwfArgumentTest(TestCase):
             else:
                 self.assertEqual(actual_output, "<doc>&amp;ge;</doc>")
 
+    def test_external_entity_relative_and_nested_resolution(self):
+        with TemporaryDirectory() as root_dir, TemporaryDirectory() as out_dir:
+            nested_dir = os.path.join(root_dir, "nested")
+            os.mkdir(nested_dir)
+
+            leaf_path = os.path.join(nested_dir, "leaf.ent")
+            with open(leaf_path, "w") as f:
+                f.write("from-leaf")
+
+            dtd_path = os.path.join(nested_dir, "ext.dtd")
+            with open(dtd_path, "w") as f:
+                f.write("<!ENTITY leaf SYSTEM 'leaf.ent'>")
+
+            doc_path = os.path.join(root_dir, "doc.xml")
+            with open(doc_path, "w") as f:
+                f.write("<!DOCTYPE doc SYSTEM 'nested/ext.dtd'><doc>&leaf;</doc>")
+
+            for extra_args in ([], ["-r"]):
+                out_file = os.path.join(out_dir, "doc.xml")
+                if os.path.exists(out_file):
+                    os.remove(out_file)
+
+                exit_code, stdout, stderr = xmlwf(
+                    [*extra_args, "-p", "-x", "-d", out_dir, doc_path]
+                )
+
+                self.assertEqual(exit_code, ExitCode.SUCCESS)
+                self.assertEqual(stdout, "")
+                self.assertEqual(stderr, "")
+
+                with open(out_file) as f:
+                    actual_output = f.read()
+
+                if g_dtd:
+                    self.assertEqual(actual_output, "<doc>from-leaf</doc>")
+                else:
+                    self.assertEqual(actual_output, "<doc></doc>")
+
+    def test_external_entity_missing_file_reports_error(self):
+        with TemporaryDirectory() as root_dir:
+            doc_path = os.path.join(root_dir, "doc.xml")
+            with open(doc_path, "w") as f:
+                f.write(
+                    dedent("""\
+                        <!DOCTYPE doc [
+                            <!ENTITY missing SYSTEM 'does-not-exist.ent'>
+                        ]>
+                        <doc>&missing;</doc>
+                    """)
+                )
+
+            for extra_args in ([], ["-r"]):
+                exit_code, stdout, stderr = xmlwf([*extra_args, "-x", doc_path])
+                if g_ge:
+                    self.assertEqual(exit_code, ExitCode.NOT_WELLFORMED)
+                    self.assertIn("error in processing external entity reference", stdout)
+                    self.assertIn("does-not-exist.ent", stderr)
+                else:
+                    self.assertEqual(exit_code, ExitCode.SUCCESS)
+                    self.assertEqual(stdout, "")
+                    self.assertEqual(stderr, "")
+
 
 if __name__ == "__main__":
     parser = ArgumentParser()
