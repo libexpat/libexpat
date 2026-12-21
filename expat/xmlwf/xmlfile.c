@@ -205,8 +205,10 @@ externalEntityRefFilemap(XML_Parser parser, const XML_Char *context,
   XmlwfUserData *const userData = XML_GetUserData(parser);
   assert(userData != NULL);
   int result = XML_STATUS_OK;
-  XML_Char *s;
+  XML_Char *s = NULL;
   const XML_Char *filename;
+  if (! systemId)
+    return XML_STATUS_ERROR;
   XML_Parser entParser = XML_ExternalEntityParserCreate(parser, context, NULL);
   if (entParser == NULL)
     return XML_STATUS_ERROR;
@@ -221,6 +223,11 @@ externalEntityRefFilemap(XML_Parser parser, const XML_Char *context,
   args.retPtr = &processorError;
   args.parser = entParser;
   filename = resolveSystemId(base, systemId, &s);
+  if (! filename) {
+    ftprintf(stderr, T("%s: out of memory\n"), systemId);
+    XML_ParserFree(entParser);
+    return XML_STATUS_ERROR;
+  }
   XML_SetBase(entParser, filename);
   filemapRes = filemap(filename, processFile, &args);
   switch (filemapRes) {
@@ -301,9 +308,11 @@ externalEntityRefStream(XML_Parser parser, const XML_Char *context,
                         const XML_Char *publicId) {
   XmlwfUserData *const userData = XML_GetUserData(parser);
   assert(userData != NULL);
-  XML_Char *s;
+  XML_Char *s = NULL;
   const XML_Char *filename;
   int ret;
+  if (! systemId)
+    return XML_STATUS_ERROR;
   XML_Parser entParser = XML_ExternalEntityParserCreate(parser, context, 0);
   if (entParser == NULL)
     return XML_STATUS_ERROR;
@@ -313,6 +322,11 @@ externalEntityRefStream(XML_Parser parser, const XML_Char *context,
   }
   UNUSED_P(publicId);
   filename = resolveSystemId(base, systemId, &s);
+  if (! filename) {
+    ftprintf(stderr, T("%s: out of memory\n"), systemId);
+    XML_ParserFree(entParser);
+    return XML_STATUS_ERROR;
+  }
   XML_SetBase(entParser, filename);
   ret = ((processStream(filename, entParser) == XMLWF_ERROR_NONE) ? 1 : 0);
   free(s);
