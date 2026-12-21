@@ -5755,7 +5755,42 @@ entityValueInitProcessor(XML_Parser parser, const char *s, const char *end,
              - processXmlDecl
     */
     parser->m_eventEndPtr = next;
-    if (tok <= 0) {
+    if (tok == XML_TOK_BOM) {
+      /* XmlPrologTok has now set the encoding based on the BOM it found, and we
+         must move s and nextPtr forward to consume the BOM.
+
+         If we didn't, and got XML_TOK_NONE from the next XmlPrologTok call, we
+         would leave the BOM in the buffer and return. On the next call to this
+         function, our XmlPrologTok call would return XML_TOK_INVALID, since it
+         is not valid to have multiple BOMs.
+      */
+#  if XML_GE == 1
+      if (! accountingDiffTolerated(parser, tok, s, next, __LINE__,
+                                    XML_ACCOUNT_DIRECT)) {
+        accountingOnAbort(parser, 0, __LINE__);
+        return XML_ERROR_AMPLIFICATION_LIMIT_BREACH;
+      }
+#  endif
+
+      *nextPtr = next;
+      s = next;
+    } else if (tok == XML_TOK_XML_DECL) {
+      enum XML_Error result;
+      result = processXmlDecl(parser, 0, start, next);
+      if (result != XML_ERROR_NONE)
+        return result;
+      /* At this point, m_parsingStatus.parsing cannot be XML_SUSPENDED.  For
+       * that to happen, a parameter entity parsing handler must have attempted
+       * to suspend the parser, which fails and raises an error.  The parser can
+       * be aborted, but can't be suspended.
+       */
+      if (parser->m_parsingStatus.parsing == XML_FINISHED)
+        return XML_ERROR_ABORTED;
+      *nextPtr = next;
+      /* stop scanning for text declaration - we found one */
+      parser->m_processor = entityValueProcessor;
+      return entityValueProcessor(parser, next, end, nextPtr);
+    } else if (tok <= 0) {
       if (! parser->m_parsingStatus.finalBuffer && tok != XML_TOK_INVALID) {
         *nextPtr = s;
         return XML_ERROR_NONE;
@@ -5774,42 +5809,6 @@ entityValueInitProcessor(XML_Parser parser, const char *s, const char *end,
       /* found end of entity value - can store it now */
       return callStoreEntityValue(parser, parser->m_encoding, s, end,
                                   XML_ACCOUNT_DIRECT);
-    } else if (tok == XML_TOK_XML_DECL) {
-      enum XML_Error result;
-      result = processXmlDecl(parser, 0, start, next);
-      if (result != XML_ERROR_NONE)
-        return result;
-      /* At this point, m_parsingStatus.parsing cannot be XML_SUSPENDED.  For
-       * that to happen, a parameter entity parsing handler must have attempted
-       * to suspend the parser, which fails and raises an error.  The parser can
-       * be aborted, but can't be suspended.
-       */
-      if (parser->m_parsingStatus.parsing == XML_FINISHED)
-        return XML_ERROR_ABORTED;
-      *nextPtr = next;
-      /* stop scanning for text declaration - we found one */
-      parser->m_processor = entityValueProcessor;
-      return entityValueProcessor(parser, next, end, nextPtr);
-    }
-    /* XmlPrologTok has now set the encoding based on the BOM it found, and we
-       must move s and nextPtr forward to consume the BOM.
-
-       If we didn't, and got XML_TOK_NONE from the next XmlPrologTok call, we
-       would leave the BOM in the buffer and return. On the next call to this
-       function, our XmlPrologTok call would return XML_TOK_INVALID, since it
-       is not valid to have multiple BOMs.
-    */
-    else if (tok == XML_TOK_BOM) {
-#  if XML_GE == 1
-      if (! accountingDiffTolerated(parser, tok, s, next, __LINE__,
-                                    XML_ACCOUNT_DIRECT)) {
-        accountingOnAbort(parser, 0, __LINE__);
-        return XML_ERROR_AMPLIFICATION_LIMIT_BREACH;
-      }
-#  endif
-
-      *nextPtr = next;
-      s = next;
     }
     /* If we get this token, we have the start of what might be a
        normal tag, but not a declaration (i.e. it doesn't begin with
