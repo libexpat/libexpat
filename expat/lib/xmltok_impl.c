@@ -1032,7 +1032,6 @@ PREFIX(scanLit)(int open, const ENCODING *enc, const char *ptr, const char *end,
 static int
 PREFIX(prologTok)(const ENCODING *enc, const char *ptr, const char *end,
                   const char **nextTokPtr, bool withNamespaces) {
-  UNUSED_P(withNamespaces);
   int tok;
   if (ptr >= end)
     return XML_TOK_NONE;
@@ -1232,11 +1231,20 @@ PREFIX(prologTok)(const ENCODING *enc, const char *ptr, const char *end,
       case XML_TOK_NAME:
         REQUIRE_CHAR(enc, ptr, end);
         tok = XML_TOK_PREFIXED_NAME;
-        switch (BYTE_TYPE(enc, ptr)) {
-          CHECK_NAME_CASES(enc, ptr, end, nextTokPtr)
-        default:
-          tok = XML_TOK_NMTOKEN;
-          break;
+        if (withNamespaces) {
+          switch (BYTE_TYPE(enc, ptr)) {
+            CHECK_NMSTRT_CASES(enc, ptr, end, nextTokPtr)
+          default:
+            tok = XML_TOK_NMTOKEN;
+            break;
+          }
+        } else {
+          switch (BYTE_TYPE(enc, ptr)) {
+            CHECK_NAME_CASES(enc, ptr, end, nextTokPtr)
+          default:
+            tok = XML_TOK_NMTOKEN;
+            break;
+          }
         }
         break;
       case XML_TOK_PREFIXED_NAME:
@@ -1244,6 +1252,8 @@ PREFIX(prologTok)(const ENCODING *enc, const char *ptr, const char *end,
         break;
       }
       break;
+#  else
+      UNUSED_P(withNamespaces);
 #  endif
     case BT_PLUS:
       if (tok == XML_TOK_NMTOKEN) {
