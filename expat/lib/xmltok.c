@@ -1511,7 +1511,8 @@ getEncodingIndex(const char *name) {
 
 static int
 initScan(const ENCODING *const *encodingTable, const INIT_ENCODING *enc,
-         int state, const char *ptr, const char *end, const char **nextTokPtr) {
+         int state, const char *ptr, const char *end, const char **nextTokPtr,
+         bool withNamespaces) {
   const ENCODING **encPtr;
 
   if (ptr >= end)
@@ -1558,7 +1559,7 @@ initScan(const ENCODING *const *encodingTable, const INIT_ENCODING *enc,
           && state == XML_CONTENT_STATE)
         break;
       *encPtr = encodingTable[UTF_16LE_ENC];
-      return XmlTok(*encPtr, state, ptr, end, nextTokPtr);
+      return XmlTok(*encPtr, state, ptr, end, nextTokPtr, withNamespaces);
     case 0xFFFE:
       if (INIT_ENC_INDEX(enc) == ISO_8859_1_ENC && state == XML_CONTENT_STATE)
         break;
@@ -1598,7 +1599,7 @@ initScan(const ENCODING *const *encodingTable, const INIT_ENCODING *enc,
         if (state == XML_CONTENT_STATE && INIT_ENC_INDEX(enc) == UTF_16LE_ENC)
           break;
         *encPtr = encodingTable[UTF_16BE_ENC];
-        return XmlTok(*encPtr, state, ptr, end, nextTokPtr);
+        return XmlTok(*encPtr, state, ptr, end, nextTokPtr, withNamespaces);
       } else if (ptr[1] == '\0') {
         /* We could recover here in the case:
             - parsing an external entity
@@ -1612,13 +1613,13 @@ initScan(const ENCODING *const *encodingTable, const INIT_ENCODING *enc,
         if (state == XML_CONTENT_STATE)
           break;
         *encPtr = encodingTable[UTF_16LE_ENC];
-        return XmlTok(*encPtr, state, ptr, end, nextTokPtr);
+        return XmlTok(*encPtr, state, ptr, end, nextTokPtr, withNamespaces);
       }
       break;
     }
   }
   *encPtr = encodingTable[INIT_ENC_INDEX(enc)];
-  return XmlTok(*encPtr, state, ptr, end, nextTokPtr);
+  return XmlTok(*encPtr, state, ptr, end, nextTokPtr, withNamespaces);
 }
 
 #define NS(x) x

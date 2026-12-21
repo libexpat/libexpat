@@ -353,7 +353,8 @@ PREFIX(scanCdataSection)(const ENCODING *enc, const char *ptr, const char *end,
 
 static int
 PREFIX(cdataSectionTok)(const ENCODING *enc, const char *ptr, const char *end,
-                        const char **nextTokPtr) {
+                        const char **nextTokPtr, bool withNamespaces) {
+  UNUSED_P(withNamespaces);
   if (ptr >= end)
     return XML_TOK_NONE;
   if (MINBPC(enc) > 1) {
@@ -821,7 +822,8 @@ PREFIX(scanLt)(const ENCODING *enc, const char *ptr, const char *end,
 
 static int
 PREFIX(contentTok)(const ENCODING *enc, const char *ptr, const char *end,
-                   const char **nextTokPtr) {
+                   const char **nextTokPtr, bool withNamespaces) {
+  UNUSED_P(withNamespaces);
   bool partialCharacterRemoved = false;
   if (ptr >= end)
     return XML_TOK_NONE;
@@ -1029,7 +1031,8 @@ PREFIX(scanLit)(int open, const ENCODING *enc, const char *ptr, const char *end,
 
 static int
 PREFIX(prologTok)(const ENCODING *enc, const char *ptr, const char *end,
-                  const char **nextTokPtr) {
+                  const char **nextTokPtr, bool withNamespaces) {
+  UNUSED_P(withNamespaces);
   int tok;
   if (ptr >= end)
     return XML_TOK_NONE;
@@ -1273,7 +1276,8 @@ PREFIX(prologTok)(const ENCODING *enc, const char *ptr, const char *end,
 
 static int
 PREFIX(attributeValueTok)(const ENCODING *enc, const char *ptr, const char *end,
-                          const char **nextTokPtr) {
+                          const char **nextTokPtr, bool withNamespaces) {
+  UNUSED_P(withNamespaces);
   const char *start;
   if (ptr >= end)
     return XML_TOK_NONE;
@@ -1342,7 +1346,8 @@ PREFIX(attributeValueTok)(const ENCODING *enc, const char *ptr, const char *end,
 
 static int
 PREFIX(entityValueTok)(const ENCODING *enc, const char *ptr, const char *end,
-                       const char **nextTokPtr) {
+                       const char **nextTokPtr, bool withNamespaces) {
+  UNUSED_P(withNamespaces);
   const char *start;
   if (ptr >= end)
     return XML_TOK_NONE;
@@ -1409,7 +1414,8 @@ PREFIX(entityValueTok)(const ENCODING *enc, const char *ptr, const char *end,
 
 static int
 PREFIX(ignoreSectionTok)(const ENCODING *enc, const char *ptr, const char *end,
-                         const char **nextTokPtr) {
+                         const char **nextTokPtr, bool withNamespaces) {
+  UNUSED_P(withNamespaces);
   int level = 0;
   if (MINBPC(enc) > 1) {
     size_t n = end - ptr;

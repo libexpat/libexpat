@@ -39,6 +39,7 @@
 #ifndef XmlTok_INCLUDED
 #  define XmlTok_INCLUDED 1
 
+#  include <stdbool.h>
 #  include <stdint.h> // uint64_t
 
 /* The following token may be returned by XmlContentTok */
@@ -160,7 +161,7 @@ struct encoding;
 typedef struct encoding ENCODING;
 
 typedef int (*SCANNER)(const ENCODING *, const char *, const char *,
-                       const char **);
+                       const char **, bool);
 
 enum XML_Convert_Result {
   XML_CONVERT_COMPLETED = 0,
@@ -219,36 +220,41 @@ struct encoding {
    the prolog outside literals, comments and processing instructions.
 */
 
-#  define XmlTok(enc, state, ptr, end, nextTokPtr)                             \
-    (((enc)->scanners[state])(enc, ptr, end, nextTokPtr))
+#  define XmlTok(enc, state, ptr, end, nextTokPtr, withNamespaces)             \
+    (((enc)->scanners[state])(enc, ptr, end, nextTokPtr, withNamespaces))
 
-#  define XmlPrologTok(enc, ptr, end, nextTokPtr)                              \
-    XmlTok(enc, XML_PROLOG_STATE, ptr, end, nextTokPtr)
+#  define XmlPrologTok(enc, ptr, end, nextTokPtr, withNamespaces)              \
+    XmlTok(enc, XML_PROLOG_STATE, ptr, end, nextTokPtr, withNamespaces)
 
-#  define XmlContentTok(enc, ptr, end, nextTokPtr)                             \
-    XmlTok(enc, XML_CONTENT_STATE, ptr, end, nextTokPtr)
+#  define XmlContentTok(enc, ptr, end, nextTokPtr, withNamespaces)             \
+    XmlTok(enc, XML_CONTENT_STATE, ptr, end, nextTokPtr, withNamespaces)
 
-#  define XmlCdataSectionTok(enc, ptr, end, nextTokPtr)                        \
-    XmlTok(enc, XML_CDATA_SECTION_STATE, ptr, end, nextTokPtr)
+#  define XmlCdataSectionTok(enc, ptr, end, nextTokPtr, withNamespaces)        \
+    XmlTok(enc, XML_CDATA_SECTION_STATE, ptr, end, nextTokPtr, withNamespaces)
 
 #  ifdef XML_DTD
 
-#    define XmlIgnoreSectionTok(enc, ptr, end, nextTokPtr)                     \
-      XmlTok(enc, XML_IGNORE_SECTION_STATE, ptr, end, nextTokPtr)
+#    define XmlIgnoreSectionTok(enc, ptr, end, nextTokPtr, withNamespaces)     \
+      XmlTok(enc, XML_IGNORE_SECTION_STATE, ptr, end, nextTokPtr,              \
+             withNamespaces)
 
 #  endif /* XML_DTD */
 
 /* This is used for performing a 2nd-level tokenization on the content
    of a literal that has already been returned by XmlTok.
 */
-#  define XmlLiteralTok(enc, literalType, ptr, end, nextTokPtr)                \
-    (((enc)->literalScanners[literalType])(enc, ptr, end, nextTokPtr))
+#  define XmlLiteralTok(enc, literalType, ptr, end, nextTokPtr,                \
+                        withNamespaces)                                        \
+    (((enc)->literalScanners[literalType])(enc, ptr, end, nextTokPtr,          \
+                                           withNamespaces))
 
-#  define XmlAttributeValueTok(enc, ptr, end, nextTokPtr)                      \
-    XmlLiteralTok(enc, XML_ATTRIBUTE_VALUE_LITERAL, ptr, end, nextTokPtr)
+#  define XmlAttributeValueTok(enc, ptr, end, nextTokPtr, withNamespaces)      \
+    XmlLiteralTok(enc, XML_ATTRIBUTE_VALUE_LITERAL, ptr, end, nextTokPtr,      \
+                  withNamespaces)
 
-#  define XmlEntityValueTok(enc, ptr, end, nextTokPtr)                         \
-    XmlLiteralTok(enc, XML_ENTITY_VALUE_LITERAL, ptr, end, nextTokPtr)
+#  define XmlEntityValueTok(enc, ptr, end, nextTokPtr, withNamespaces)         \
+    XmlLiteralTok(enc, XML_ENTITY_VALUE_LITERAL, ptr, end, nextTokPtr,         \
+                  withNamespaces)
 
 #  define XmlNameMatchesAscii(enc, ptr1, end1, ptr2)                           \
     (((enc)->nameMatchesAscii)(enc, ptr1, end1, ptr2))
