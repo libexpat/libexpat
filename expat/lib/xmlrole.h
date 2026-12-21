@@ -127,4 +127,9 @@ void XmlPrologStateInitExternalEntity(PROLOG_STATE *state);
 #  define XmlTokenRole(state, tok, ptr, end, enc)                              \
     (((state)->handler)(state, tok, ptr, end, enc))
 
+#  if defined(XML_TESTING)
+int attlist2(PROLOG_STATE *state, int tok, const char *ptr, const char *end,
+             const ENCODING *enc);
+#  endif
+
 #endif /* not XmlRole_INCLUDED */

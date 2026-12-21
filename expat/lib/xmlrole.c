@@ -128,13 +128,17 @@ static PROLOG_HANDLER prolog0, prolog1, prolog2, doctype0, doctype1, doctype2,
     doctype3, doctype4, doctype5, internalSubset, entity0, entity1, entity2,
     entity3, entity4, entity5, entity6, entity7, entity8, entity9, entity10,
     notation0, notation1, notation2, notation3, notation4, attlist0, attlist1,
-    attlist2, attlist3, attlist4, attlist5, attlist6, attlist7, attlist8,
+    /*attlist2,*/ attlist3, attlist4, attlist5, attlist6, attlist7, attlist8,
     attlist9, element0, element1, element2, element3, element4, element5,
     element6, element7,
 #ifdef XML_DTD
     externalSubset0, externalSubset1, condSect0, condSect1, condSect2,
 #endif /* XML_DTD */
     declClose, error;
+
+XML_NONTESTING_STATIC int attlist2(PROLOG_STATE *state, int tok,
+                                   const char *ptr, const char *end,
+                                   const ENCODING *enc);
 
 static int common(PROLOG_STATE *state, int tok);
 
@@ -738,29 +742,38 @@ attlist1(PROLOG_STATE *state, int tok, const char *ptr, const char *end,
   return common(state, tok);
 }
 
-static int
+XML_NONTESTING_STATIC int
 attlist2(PROLOG_STATE *state, int tok, const char *ptr, const char *end,
          const ENCODING *enc) {
   switch (tok) {
   case XML_TOK_PROLOG_S:
     return XML_ROLE_ATTLIST_NONE;
   case XML_TOK_NAME: {
-    static const char *const types[] = {
-        KW_CDATA,  KW_ID,       KW_IDREF,   KW_IDREFS,
-        KW_ENTITY, KW_ENTITIES, KW_NMTOKEN, KW_NMTOKENS,
+    struct TextToRole {
+      const char *text;
+      int role;
     };
-    int i;
-    for (i = 0; i < (int)(sizeof(types) / sizeof(types[0])); i++)
-      if (XmlNameMatchesAscii(enc, ptr, end, types[i])) {
+    static const struct TextToRole pairs[] = {
+        {KW_CDATA, /*****/ XML_ROLE_ATTRIBUTE_TYPE_CDATA},
+        {KW_ID, /********/ XML_ROLE_ATTRIBUTE_TYPE_ID},
+        {KW_IDREF, /*****/ XML_ROLE_ATTRIBUTE_TYPE_IDREF},
+        {KW_IDREFS, /****/ XML_ROLE_ATTRIBUTE_TYPE_IDREFS},
+        {KW_ENTITY, /****/ XML_ROLE_ATTRIBUTE_TYPE_ENTITY},
+        {KW_ENTITIES, /**/ XML_ROLE_ATTRIBUTE_TYPE_ENTITIES},
+        {KW_NMTOKEN, /***/ XML_ROLE_ATTRIBUTE_TYPE_NMTOKEN},
+        {KW_NMTOKENS, /**/ XML_ROLE_ATTRIBUTE_TYPE_NMTOKENS},
+    };
+    for (size_t i = 0; i < (sizeof(pairs) / sizeof(pairs[0])); i++)
+      if (XmlNameMatchesAscii(enc, ptr, end, pairs[i].text)) {
         state->handler = attlist8;
-        return XML_ROLE_ATTRIBUTE_TYPE_CDATA + i;
+        return pairs[i].role;
       }
-  }
     if (XmlNameMatchesAscii(enc, ptr, end, KW_NOTATION)) {
       state->handler = attlist5;
       return XML_ROLE_ATTLIST_NONE;
     }
     break;
+  }
   case XML_TOK_OPEN_PAREN:
     state->handler = attlist3;
     return XML_ROLE_ATTLIST_NONE;

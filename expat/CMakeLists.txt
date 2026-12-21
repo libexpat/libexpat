@@ -743,6 +743,7 @@ if(EXPAT_BUILD_TESTS)
         tests/ns_tests.c
         tests/nsalloc_tests.c
         tests/props_tests.c
+        tests/role_tests.c
         tests/runtests.c
         tests/structdata.c
         tests/timer.c

@@ -59,6 +59,7 @@ runtests_SOURCES = \
     ns_tests.c \
     nsalloc_tests.c \
     props_tests.c \
+    role_tests.c \
     runtests.c \
     structdata.c \
     timer.c \
@@ -87,6 +88,7 @@ EXTRA_DIST = \
     nsalloc_tests.h \
     props_tests.h \
     README.md \
+    role_tests.h \
     structdata.h \
     test_xmlwf.py \
     timer.h \
