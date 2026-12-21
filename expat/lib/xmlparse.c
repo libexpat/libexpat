@@ -788,8 +788,8 @@ struct XML_ParserStruct {
   INIT_ENCODING m_initEncoding;
   const ENCODING *m_internalEncoding;
   const XML_Char *m_protocolEncodingName;
-  XML_Bool m_ns;
-  XML_Bool m_ns_triplets;
+  bool m_ns;
+  bool m_ns_triplets;
   void *m_unknownEncodingMem;
   void *m_unknownEncodingData;
   void *m_unknownEncodingHandlerData;
@@ -1521,8 +1521,8 @@ parserCreate(const XML_Char *encodingName,
   parser->m_unknownEncodingHandlerData = NULL;
 
   parser->m_namespaceSeparator = ASCII_EXCL;
-  parser->m_ns = XML_FALSE;
-  parser->m_ns_triplets = XML_FALSE;
+  parser->m_ns = false;
+  parser->m_ns_triplets = false;
 
   parser->m_nsAtts = NULL;
   parser->m_nsAttsVersion = 0;
@@ -1554,7 +1554,7 @@ parserCreate(const XML_Char *encodingName,
   }
 
   if (nameSep) {
-    parser->m_ns = XML_TRUE;
+    parser->m_ns = true;
     parser->m_internalEncoding = XmlGetInternalEncodingNS();
     parser->m_namespaceSeparator = *nameSep;
   } else {
@@ -1826,7 +1826,7 @@ XML_ExternalEntityParserCreate(XML_Parser oldParser, const XML_Char *context,
   enum XML_ParamEntityParsing oldParamEntityParsing;
   int oldInEntityValue;
 #endif
-  XML_Bool oldns_triplets;
+  bool oldns_triplets;
   /* Note that the new parser shares the same hash secret as the old
      parser, so that dtdCopy and copyEntityTable can lookup values
      from hash tables associated with either parser without us having
@@ -2100,7 +2100,7 @@ XML_SetReturnNSTriplet(XML_Parser parser, int do_nst) {
   /* block after XML_Parse()/XML_ParseBuffer() has been called */
   if (parserBusy(parser))
     return;
-  parser->m_ns_triplets = do_nst ? XML_TRUE : XML_FALSE;
+  parser->m_ns_triplets = (bool)do_nst;
 }
 
 void XMLCALL
