@@ -77,6 +77,7 @@
 #include "codepage.h"
 #include "internal.h" /* for UNUSED_P only */
 #include "fallthrough.h"
+#include "userdata.h"
 #include "xmlfile.h"
 #include "xmltchar.h"
 
@@ -109,19 +110,12 @@ enum ExitCode {
 };
 
 /* Structures for handler user data */
-typedef struct NotationList {
+struct NotationList {
   struct NotationList *next;
   const XML_Char *notationName;
   const XML_Char *systemId;
   const XML_Char *publicId;
-} NotationList;
-
-typedef struct xmlwfUserData {
-  int fd;
-  FILE *fp;
-  NotationList *notationListHead;
-  const XML_Char *currentDoctypeName;
-} XmlwfUserData;
+};
 
 /* This ensures proper sorting. */
 
@@ -431,6 +425,8 @@ cleanupUserData(XmlwfUserData *userData) {
   free((void *)userData->currentDoctypeName);
   userData->currentDoctypeName = NULL;
   freeNotations(userData);
+  free(userData->rootDoctypeSysid);
+  userData->rootDoctypeSysid = NULL;
 }
 
 static int
@@ -597,6 +593,60 @@ defaultProcessingInstruction(void *userData, const XML_Char *target,
   UNUSED_P(target);
   UNUSED_P(data);
   XML_DefaultCurrent(userData);
+}
+
+static void XMLCALL
+defaultStartDoctypeDecl(void *userData, const XML_Char *doctypeName,
+                        const XML_Char *sysid, const XML_Char *pubid,
+                        int has_internal_subset) {
+  XML_Parser parser = userData;
+  assert(parser != NULL);
+  XmlwfUserData *const xmlwfUserData = XML_GetUserData(parser);
+  assert(xmlwfUserData != NULL);
+
+  if (sysid && parser == xmlwfUserData->rootParser)
+    xmlwfUserData->rootDoctypeSysid = xcsdup(sysid);
+
+  FILE *const fp = xmlwfUserData->fp;
+  if (fp) {
+    fputts(T("<!DOCTYPE "), fp);
+    fputts(doctypeName, fp);
+
+    // NOTE: The public ID needs to go before the system ID if both are set
+    //       according to XML 1.0r5 section 4.2.2 External Entities.
+    if (pubid) {
+      fputts(T(" PUBLIC "), fp);
+      writeLiteral(fp, pubid);
+      assert(sysid != NULL);
+      puttc(T(' '), fp);
+      writeLiteral(fp, sysid);
+    } else if (sysid) {
+      fputts(T(" SYSTEM "), fp);
+      writeLiteral(fp, sysid);
+    }
+
+    if (has_internal_subset) {
+      fputts(T(" ["), fp);
+    } else
+      puttc(T('>'), fp);
+  }
+
+  if (has_internal_subset) {
+    xmlwfUserData->insideInternalSubset = true;
+  }
+}
+
+static void XMLCALL
+defaultEndDoctypeDecl(void *userData) {
+  XmlwfUserData *const xmlwfUserData = XML_GetUserData(userData);
+  assert(xmlwfUserData != NULL);
+
+  FILE *const fp = xmlwfUserData->fp;
+  if (fp && xmlwfUserData->insideInternalSubset)
+    fputts(T("]>"), fp);
+
+  if (xmlwfUserData->insideInternalSubset)
+    xmlwfUserData->insideInternalSubset = false;
 }
 
 static void XMLCALL
@@ -1081,7 +1131,6 @@ tmain(int argc, XML_Char **argv) {
   enum XML_ParamEntityParsing paramEntityParsing
       = XML_PARAM_ENTITY_PARSING_NEVER;
   int useStdin = 0;
-  XmlwfUserData userData = {-1, NULL, NULL, NULL};
 
 #ifdef _MSC_VER
   _CrtSetDbgFlag(_CRTDBG_ALLOC_MEM_DF | _CRTDBG_LEAK_CHECK_DF);
@@ -1262,6 +1311,11 @@ tmain(int argc, XML_Char **argv) {
       exit(XMLWF_EXIT_INTERNAL_ERROR);
     }
 
+    XmlwfUserData userData
+        = {outputType, -1, NULL, NULL, NULL, false, NULL, parser};
+
+    XML_SetUserData(parser, &userData);
+
     if (attackMaximumAmplification != -1.0f) {
 #if XML_GE == 1
       XML_SetBillionLaughsAttackProtectionMaximumAmplification(
@@ -1375,7 +1429,6 @@ tmain(int argc, XML_Char **argv) {
 #ifdef XML_UNICODE
       puttc(0xFEFF, userData.fp);
 #endif
-      XML_SetUserData(parser, &userData);
       switch (outputType) {
       case 'm':
         XML_UseParserAsHandlerArg(parser);
@@ -1395,11 +1448,15 @@ tmain(int argc, XML_Char **argv) {
         break;
       case 'c':
         XML_UseParserAsHandlerArg(parser);
+        // NOTE: The default handler is reset for parameter entity subparsers
+        //       in function `resetSubParserHandlersForCopyMode` in `xmlfile.c`.
         XML_SetDefaultHandler(parser, markup);
         XML_SetElementHandler(parser, defaultStartElement, defaultEndElement);
         XML_SetCharacterDataHandler(parser, defaultCharacterData);
         XML_SetProcessingInstructionHandler(parser,
                                             defaultProcessingInstruction);
+        XML_SetDoctypeDeclHandler(parser, defaultStartDoctypeDecl,
+                                  defaultEndDoctypeDecl);
         break;
       default:
         if (useNamespaces)
@@ -1451,7 +1508,8 @@ tmain(int argc, XML_Char **argv) {
       if (! continueOnError) {
         break;
       }
-    }
+    } else
+      cleanupUserData(&userData);
   }
   return exitCode;
 }
