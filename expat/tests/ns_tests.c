@@ -45,6 +45,7 @@
 
 #include "expat_config.h"
 
+#include <stdbool.h>
 #include <string.h>
 
 #include "expat.h"
@@ -672,6 +673,51 @@ START_TEST(test_ns_invalid_doctype) {
 }
 END_TEST
 
+START_TEST(test_ns_dtd_prefixed_name_start) {
+  struct test_case {
+    const char *doc;
+    bool namespaces;
+    enum XML_Status expectedStatus;
+  };
+
+#if defined(XML_NS)
+  const enum XML_Status XML_STATUS_ERROR_iff_XML_NS = XML_STATUS_ERROR;
+#else
+  const enum XML_Status XML_STATUS_ERROR_iff_XML_NS = XML_STATUS_OK;
+#endif
+
+  const struct test_case cases[] = {
+      {"<!DOCTYPE test [ <!ATTLIST e:0 a CDATA #IMPLIED> ]><test/>", true,
+       XML_STATUS_ERROR_iff_XML_NS},
+      {"<!DOCTYPE test [ <!ATTLIST e:x a:0 CDATA #IMPLIED> ]><test/>", true,
+       XML_STATUS_ERROR_iff_XML_NS},
+      {"<!DOCTYPE e:0><e:x/>", true, XML_STATUS_ERROR},
+      {"<!DOCTYPE test [ <!ELEMENT e:0 EMPTY> ]><test/>", true,
+       XML_STATUS_ERROR_iff_XML_NS},
+      {"<!DOCTYPE test [ <!ELEMENT test (e:0)> ]><test/>", true,
+       XML_STATUS_ERROR_iff_XML_NS},
+      {"<!DOCTYPE test [ <!ATTLIST e:x a:y CDATA #IMPLIED> ]><test/>", true,
+       XML_STATUS_OK},
+      {"<!DOCTYPE test [ <!ATTLIST e:0 a:0 CDATA #IMPLIED> ]><test/>", false,
+       XML_STATUS_OK},
+  };
+
+  for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+    XML_Parser parser = cases[i].namespaces ? XML_ParserCreateNS(NULL, XCS(' '))
+                                            : XML_ParserCreate(NULL);
+    enum XML_Status status;
+    if (parser == NULL)
+      fail("Could not create namespace parser");
+    set_subtest("%s", cases[i].doc);
+    status = XML_Parse_SINGLE_BYTES(parser, cases[i].doc,
+                                    (int)strlen(cases[i].doc), XML_TRUE);
+    XML_ParserFree(parser);
+    if (status != cases[i].expectedStatus)
+      fail("Invalid local name in DTD was accepted, or valid name rejected");
+  }
+}
+END_TEST
+
 START_TEST(test_ns_double_colon_doctype) {
   const char *text = "<!DOCTYPE foo:a:doc [ <!ENTITY bar 'baz' ]>\n"
                      "<foo:a:doc>&bar;</foo:a:doc>";
@@ -751,6 +797,7 @@ make_namespace_test_case(Suite *s) {
   tcase_add_test(tc_namespace, test_ns_utf16_element_leafname);
   tcase_add_test__if_xml_ge(tc_namespace, test_ns_utf16_doctype);
   tcase_add_test(tc_namespace, test_ns_invalid_doctype);
+  tcase_add_test(tc_namespace, test_ns_dtd_prefixed_name_start);
   tcase_add_test(tc_namespace, test_ns_double_colon_doctype);
   tcase_add_test(tc_namespace, test_ns_separator_in_uri);
 }

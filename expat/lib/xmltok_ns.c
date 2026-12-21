@@ -76,16 +76,16 @@ static const ENCODING *const NS(encodings)[] = {
 
 static int
 NS(initScanProlog)(const ENCODING *enc, const char *ptr, const char *end,
-                   const char **nextTokPtr) {
+                   const char **nextTokPtr, bool withNamespaces) {
   return initScan(NS(encodings), (const INIT_ENCODING *)enc, XML_PROLOG_STATE,
-                  ptr, end, nextTokPtr);
+                  ptr, end, nextTokPtr, withNamespaces);
 }
 
 static int
 NS(initScanContent)(const ENCODING *enc, const char *ptr, const char *end,
-                    const char **nextTokPtr) {
+                    const char **nextTokPtr, bool withNamespaces) {
   return initScan(NS(encodings), (const INIT_ENCODING *)enc, XML_CONTENT_STATE,
-                  ptr, end, nextTokPtr);
+                  ptr, end, nextTokPtr, withNamespaces);
 }
 
 int

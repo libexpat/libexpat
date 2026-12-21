@@ -789,8 +789,8 @@ struct XML_ParserStruct {
   INIT_ENCODING m_initEncoding;
   const ENCODING *m_internalEncoding;
   const XML_Char *m_protocolEncodingName;
-  XML_Bool m_ns;
-  XML_Bool m_ns_triplets;
+  bool m_ns;
+  bool m_ns_triplets;
   void *m_unknownEncodingMem;
   void *m_unknownEncodingData;
   void *m_unknownEncodingHandlerData;
@@ -1522,8 +1522,8 @@ parserCreate(const XML_Char *encodingName,
   parser->m_unknownEncodingHandlerData = NULL;
 
   parser->m_namespaceSeparator = ASCII_EXCL;
-  parser->m_ns = XML_FALSE;
-  parser->m_ns_triplets = XML_FALSE;
+  parser->m_ns = false;
+  parser->m_ns_triplets = false;
 
   parser->m_nsAtts = NULL;
   parser->m_nsAttsVersion = 0;
@@ -1555,7 +1555,7 @@ parserCreate(const XML_Char *encodingName,
   }
 
   if (nameSep) {
-    parser->m_ns = XML_TRUE;
+    parser->m_ns = true;
     parser->m_internalEncoding = XmlGetInternalEncodingNS();
     parser->m_namespaceSeparator = *nameSep;
   } else {
@@ -1827,7 +1827,7 @@ XML_ExternalEntityParserCreate(XML_Parser oldParser, const XML_Char *context,
   enum XML_ParamEntityParsing oldParamEntityParsing;
   int oldInEntityValue;
 #endif
-  XML_Bool oldns_triplets;
+  bool oldns_triplets;
   /* Note that the new parser shares the same hash secret as the old
      parser, so that dtdCopy and copyEntityTable can lookup values
      from hash tables associated with either parser without us having
@@ -2101,7 +2101,7 @@ XML_SetReturnNSTriplet(XML_Parser parser, int do_nst) {
   /* block after XML_Parse()/XML_ParseBuffer() has been called */
   if (parserBusy(parser))
     return;
-  parser->m_ns_triplets = do_nst ? XML_TRUE : XML_FALSE;
+  parser->m_ns_triplets = (bool)do_nst;
 }
 
 void XMLCALL
@@ -3881,7 +3881,7 @@ static enum XML_Error
 externalEntityInitProcessor2(XML_Parser parser, const char *start,
                              const char *end, const char **endPtr) {
   const char *next = start; /* XmlContentTok doesn't always set the last arg */
-  int tok = XmlContentTok(parser->m_encoding, start, end, &next);
+  int tok = XmlContentTok(parser->m_encoding, start, end, &next, parser->m_ns);
   switch (tok) {
   case XML_TOK_BOM:
 #if XML_GE == 1
@@ -3933,7 +3933,7 @@ externalEntityInitProcessor3(XML_Parser parser, const char *start,
   int tok;
   const char *next = start; /* XmlContentTok doesn't always set the last arg */
   parser->m_eventPtr = start;
-  tok = XmlContentTok(parser->m_encoding, start, end, &next);
+  tok = XmlContentTok(parser->m_encoding, start, end, &next, parser->m_ns);
   /* Note: These bytes are accounted later in:
            - processXmlDecl
            - externalEntityContentProcessor
@@ -4046,7 +4046,7 @@ doContent(XML_Parser parser, int startTagLevel, const ENCODING *enc,
 
   for (;;) {
     const char *next = s; /* XmlContentTok doesn't always set the last arg */
-    int tok = XmlContentTok(enc, s, end, &next);
+    int tok = XmlContentTok(enc, s, end, &next, parser->m_ns);
 #if XML_GE == 1
     const char *accountAfter
         = ((tok == XML_TOK_TRAILING_RSQB) || (tok == XML_TOK_TRAILING_CR))
@@ -5323,7 +5323,7 @@ doCdataSection(XML_Parser parser, const ENCODING *enc, const char **startPtr,
 
   for (;;) {
     const char *next = s; /* in case of XML_TOK_NONE or XML_TOK_PARTIAL */
-    int tok = XmlCdataSectionTok(enc, s, end, &next);
+    int tok = XmlCdataSectionTok(enc, s, end, &next, parser->m_ns);
 #if XML_GE == 1
     if (! accountingDiffTolerated(parser, tok, s, next, __LINE__, account)) {
       accountingOnAbort(parser, 0, __LINE__);
@@ -5486,7 +5486,7 @@ doIgnoreSection(XML_Parser parser, const ENCODING *enc, const char **startPtr,
   }
   *eventPP = s;
   *startPtr = NULL;
-  tok = XmlIgnoreSectionTok(enc, s, end, &next);
+  tok = XmlIgnoreSectionTok(enc, s, end, &next, parser->m_ns);
 #  if XML_GE == 1
   if (! accountingDiffTolerated(parser, tok, s, next, __LINE__,
                                 XML_ACCOUNT_DIRECT)) {
@@ -5749,7 +5749,7 @@ entityValueInitProcessor(XML_Parser parser, const char *s, const char *end,
   parser->m_eventPtr = start;
 
   for (;;) {
-    tok = XmlPrologTok(parser->m_encoding, start, end, &next);
+    tok = XmlPrologTok(parser->m_encoding, start, end, &next, parser->m_ns);
     /* Note: Except for XML_TOK_BOM below, these bytes are accounted later in:
              - storeEntityValue
              - processXmlDecl
@@ -5830,7 +5830,7 @@ externalParEntProcessor(XML_Parser parser, const char *s, const char *end,
   const char *next = s;
   int tok;
 
-  tok = XmlPrologTok(parser->m_encoding, s, end, &next);
+  tok = XmlPrologTok(parser->m_encoding, s, end, &next, parser->m_ns);
   if (tok <= 0) {
     if (! parser->m_parsingStatus.finalBuffer && tok != XML_TOK_INVALID) {
       *nextPtr = s;
@@ -5861,7 +5861,7 @@ externalParEntProcessor(XML_Parser parser, const char *s, const char *end,
     }
 
     s = next;
-    tok = XmlPrologTok(parser->m_encoding, s, end, &next);
+    tok = XmlPrologTok(parser->m_encoding, s, end, &next, parser->m_ns);
   }
 
   parser->m_processor = prologProcessor;
@@ -5879,7 +5879,7 @@ entityValueProcessor(XML_Parser parser, const char *s, const char *end,
   int tok;
 
   for (;;) {
-    tok = XmlPrologTok(enc, start, end, &next);
+    tok = XmlPrologTok(enc, start, end, &next, parser->m_ns);
     /* Note: These bytes are accounted later in:
              - storeEntityValue
     */
@@ -5921,7 +5921,7 @@ static enum XML_Error
 prologProcessor(XML_Parser parser, const char *s, const char *end,
                 const char **nextPtr) {
   const char *next = s;
-  int tok = XmlPrologTok(parser->m_encoding, s, end, &next);
+  int tok = XmlPrologTok(parser->m_encoding, s, end, &next, parser->m_ns);
   return doProlog(parser, parser->m_encoding, s, end, tok, next, nextPtr,
                   (XML_Bool)! parser->m_parsingStatus.finalBuffer, XML_TRUE,
                   XML_ACCOUNT_DIRECT);
@@ -7073,7 +7073,7 @@ doProlog(XML_Parser parser, const ENCODING *enc, const char *s, const char *end,
       EXPAT_FALLTHROUGH;
     default:
       s = next;
-      tok = XmlPrologTok(enc, s, end, &next);
+      tok = XmlPrologTok(enc, s, end, &next, parser->m_ns);
     }
   }
   /* not reached */
@@ -7086,7 +7086,7 @@ epilogProcessor(XML_Parser parser, const char *s, const char *end,
   parser->m_eventPtr = s;
   for (;;) {
     const char *next = NULL;
-    int tok = XmlPrologTok(parser->m_encoding, s, end, &next);
+    int tok = XmlPrologTok(parser->m_encoding, s, end, &next, parser->m_ns);
 #if XML_GE == 1
     if (! accountingDiffTolerated(parser, tok, s, next, __LINE__,
                                   XML_ACCOUNT_DIRECT)) {
@@ -7680,8 +7680,8 @@ internalEntityProcessor(XML_Parser parser, const char *s, const char *end,
     next = textStart;
 
     if (entity->is_param) {
-      int tok
-          = XmlPrologTok(parser->m_internalEncoding, textStart, textEnd, &next);
+      int tok = XmlPrologTok(parser->m_internalEncoding, textStart, textEnd,
+                             &next, parser->m_ns);
       result = doProlog(parser, parser->m_internalEncoding, textStart, textEnd,
                         tok, next, &next, XML_FALSE, XML_FALSE,
                         XML_ACCOUNT_ENTITY_EXPANSION);
@@ -7849,7 +7849,7 @@ appendAttributeValue(XML_Parser parser, const ENCODING *enc, bool isCdata,
   for (;;) {
     const char *next
         = ptr; /* XmlAttributeValueTok doesn't always set the last arg */
-    int tok = XmlAttributeValueTok(enc, ptr, end, &next);
+    int tok = XmlAttributeValueTok(enc, ptr, end, &next, parser->m_ns);
 #if XML_GE == 1
     if (! accountingDiffTolerated(parser, tok, ptr, next, __LINE__, account)) {
       accountingOnAbort(parser, 0, __LINE__);
@@ -8064,7 +8064,8 @@ storeEntityValue(XML_Parser parser, const ENCODING *enc,
   for (;;) {
     next
         = entityTextPtr; /* XmlEntityValueTok doesn't always set the last arg */
-    int tok = XmlEntityValueTok(enc, entityTextPtr, entityTextEnd, &next);
+    int tok = XmlEntityValueTok(enc, entityTextPtr, entityTextEnd, &next,
+                                parser->m_ns);
 
     if (! accountingDiffTolerated(parser, tok, entityTextPtr, next, __LINE__,
                                   account)) {
