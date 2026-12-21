@@ -41,7 +41,9 @@
 
 #include <sys/types.h>
 #include <sys/stat.h>
+#include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <stdlib.h>
 #include <stdint.h> // for SIZE_MAX
 #include <stdio.h>
@@ -58,11 +60,17 @@
 #  define EXPAT_read _read
 #  define EXPAT_read_count_t int
 #  define EXPAT_read_req_t unsigned int
+#  define EXPAT_READ_MAX ((size_t)INT_MAX)
 #else /* POSIX */
 /* https://pubs.opengroup.org/onlinepubs/009695399/functions/read.html */
 #  define EXPAT_read read
 #  define EXPAT_read_count_t ssize_t
 #  define EXPAT_read_req_t size_t
+#  ifdef SSIZE_MAX
+#    define EXPAT_READ_MAX ((size_t)SSIZE_MAX)
+#  else
+#    define EXPAT_READ_MAX ((size_t)INT_MAX)
+#  endif
 #endif
 
 #ifndef S_ISREG
@@ -130,18 +138,30 @@ filemap(const tchar *name,
     close(fd);
     return XMLWF_ERROR_NO_MEMORY;
   }
-  n = EXPAT_read(fd, p, (EXPAT_read_req_t)nbytes);
-  if (n < 0) {
-    tperror(name);
-    free(p);
-    close(fd);
-    return XMLWF_ERROR_IO;
-  }
-  if (n != (EXPAT_read_count_t)nbytes) {
-    ftprintf(stderr, T("%s: read unexpected number of bytes\n"), name);
-    free(p);
-    close(fd);
-    return XMLWF_ERROR_IO;
+  size_t totalRead = 0;
+  while (totalRead < nbytes) {
+    const size_t remaining = nbytes - totalRead;
+    const EXPAT_read_req_t toRead = (remaining > EXPAT_READ_MAX)
+                                        ? (EXPAT_read_req_t)EXPAT_READ_MAX
+                                        : (EXPAT_read_req_t)remaining;
+    n = EXPAT_read(fd, (char *)p + totalRead, toRead);
+    if (n < 0) {
+#ifdef EINTR
+      if (errno == EINTR)
+        continue;
+#endif
+      tperror(name);
+      free(p);
+      close(fd);
+      return XMLWF_ERROR_IO;
+    }
+    if (n == 0) {
+      ftprintf(stderr, T("%s: read unexpected number of bytes\n"), name);
+      free(p);
+      close(fd);
+      return XMLWF_ERROR_IO;
+    }
+    totalRead += (size_t)n;
   }
   processor(p, nbytes, name, arg);
   free(p);
