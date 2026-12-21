@@ -37,6 +37,8 @@
 
 #include <assert.h>
 #include <stdint.h>
+#include <new>       // for std::bad_alloc
+#include <stdexcept> // for std::length_error
 #include <vector>
 
 #include "expat.h"
@@ -146,61 +148,91 @@ TouchString(const XML_Char *ptr, int len = -1) {
   }
 }
 
+// Returns false when the node could not be pushed for lack of memory, so that
+// running out of memory in the fuzzer is not reported as a crash in Expat
+static bool
+TryPush(std::vector<XML_Content *> &pending, XML_Content *content) {
+  try {
+    pending.push_back(content);
+  } catch (const std::bad_alloc &) {
+    return false;
+  } catch (const std::length_error &) {
+    return false;
+  }
+  return true;
+}
+
 static void
-TouchNodeAndRecurse(XML_Content *content) {
-  switch (content->type) {
-  case XML_CTYPE_EMPTY:
-  case XML_CTYPE_ANY:
-    assert(content->quant == XML_CQUANT_NONE);
-    assert(content->name == NULL);
-    assert(content->numchildren == 0);
-    assert(content->children == NULL);
-    break;
+TouchContentModel(XML_Content *model) {
+  // NOTE: This walks the tree iteratively, with a stack of its own, rather
+  //       than recursively: content models can be nested deeply enough
+  //       (e.g. "<!ELEMENT r ((((...))))>") to exhaust the call stack, and
+  //       Expat itself builds them without recursion for that reason.
+  std::vector<XML_Content *> pending;
+  if (! TryPush(pending, model)) {
+    return;
+  }
 
-  case XML_CTYPE_MIXED:
-    assert(content->quant == XML_CQUANT_NONE
-           || content->quant == XML_CQUANT_REP);
-    assert(content->name == NULL);
-    for (unsigned int i = 0; i < content->numchildren; ++i) {
-      assert(content->children[i].type == XML_CTYPE_NAME);
-      assert(content->children[i].quant == XML_CQUANT_NONE);
-      assert(content->children[i].numchildren == 0);
-      assert(content->children[i].children == NULL);
-      TouchString(content->children[i].name);
+  while (! pending.empty()) {
+    XML_Content *const content = pending.back();
+    pending.pop_back();
+
+    switch (content->type) {
+    case XML_CTYPE_EMPTY:
+    case XML_CTYPE_ANY:
+      assert(content->quant == XML_CQUANT_NONE);
+      assert(content->name == NULL);
+      assert(content->numchildren == 0);
+      assert(content->children == NULL);
+      break;
+
+    case XML_CTYPE_MIXED:
+      assert(content->quant == XML_CQUANT_NONE
+             || content->quant == XML_CQUANT_REP);
+      assert(content->name == NULL);
+      for (unsigned int i = 0; i < content->numchildren; ++i) {
+        assert(content->children[i].type == XML_CTYPE_NAME);
+        assert(content->children[i].quant == XML_CQUANT_NONE);
+        assert(content->children[i].numchildren == 0);
+        assert(content->children[i].children == NULL);
+        TouchString(content->children[i].name);
+      }
+      break;
+
+    case XML_CTYPE_NAME:
+      assert((content->quant == XML_CQUANT_NONE)
+             || (content->quant == XML_CQUANT_OPT)
+             || (content->quant == XML_CQUANT_REP)
+             || (content->quant == XML_CQUANT_PLUS));
+      assert(content->numchildren == 0);
+      assert(content->children == NULL);
+      TouchString(content->name);
+      break;
+
+    case XML_CTYPE_CHOICE:
+    case XML_CTYPE_SEQ:
+      assert((content->quant == XML_CQUANT_NONE)
+             || (content->quant == XML_CQUANT_OPT)
+             || (content->quant == XML_CQUANT_REP)
+             || (content->quant == XML_CQUANT_PLUS));
+      assert(content->name == NULL);
+      for (unsigned int i = 0; i < content->numchildren; ++i) {
+        if (! TryPush(pending, &content->children[i])) {
+          return;
+        }
+      }
+      break;
+
+    default:
+      assert(false);
     }
-    break;
-
-  case XML_CTYPE_NAME:
-    assert((content->quant == XML_CQUANT_NONE)
-           || (content->quant == XML_CQUANT_OPT)
-           || (content->quant == XML_CQUANT_REP)
-           || (content->quant == XML_CQUANT_PLUS));
-    assert(content->numchildren == 0);
-    assert(content->children == NULL);
-    TouchString(content->name);
-    break;
-
-  case XML_CTYPE_CHOICE:
-  case XML_CTYPE_SEQ:
-    assert((content->quant == XML_CQUANT_NONE)
-           || (content->quant == XML_CQUANT_OPT)
-           || (content->quant == XML_CQUANT_REP)
-           || (content->quant == XML_CQUANT_PLUS));
-    assert(content->name == NULL);
-    for (unsigned int i = 0; i < content->numchildren; ++i) {
-      TouchNodeAndRecurse(&content->children[i]);
-    }
-    break;
-
-  default:
-    assert(false);
   }
 }
 
 static void XMLCALL
 ElementDeclHandler(void *userData, const XML_Char *name, XML_Content *model) {
   TouchString(name);
-  TouchNodeAndRecurse(model);
+  TouchContentModel(model);
   XML_FreeContentModel((XML_Parser)userData, model);
 }
 
