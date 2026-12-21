@@ -33,8 +33,65 @@
 
 #include "role_tests.h"
 
+#include "common.h"   // for g_chunkSize
+#include "internal.h" // for g_reparseDeferralEnabledDefault
+#include "xmlrole.h"
+#include "xmltok.h" // for XmlGetUtf8InternalEncoding
+
+#include <string.h> // for strlen
+
+START_TEST(test_role_attlist2_for_xml_tok_name) {
+  // Speed things up, the test does not use `XML_Parser`.
+  if (g_chunkSize != 0
+#if defined(XML_TESTING)
+      || g_reparseDeferralEnabledDefault
+#endif
+  )
+    return;
+
+  struct TestCase {
+    const char *text;
+    int expectedRole;
+  };
+  struct TestCase cases[]
+      = {{"CDATA", /*****/ XML_ROLE_ATTRIBUTE_TYPE_CDATA},
+         {"ID", /********/ XML_ROLE_ATTRIBUTE_TYPE_ID},
+         {"IDREF", /*****/ XML_ROLE_ATTRIBUTE_TYPE_IDREF},
+         {"IDREFS", /****/ XML_ROLE_ATTRIBUTE_TYPE_IDREFS},
+         {"ENTITY", /****/ XML_ROLE_ATTRIBUTE_TYPE_ENTITY},
+         {"ENTITIES", /**/ XML_ROLE_ATTRIBUTE_TYPE_ENTITIES},
+         {"NMTOKEN", /***/ XML_ROLE_ATTRIBUTE_TYPE_NMTOKEN},
+         {"NMTOKENS", /**/ XML_ROLE_ATTRIBUTE_TYPE_NMTOKENS},
+         {"NOTATION", /**/ XML_ROLE_ATTLIST_NONE}};
+
+#if defined(XML_TESTING) // symbol XmlGetUtf8InternalEncoding is not public
+  const ENCODING *const enc = XmlGetUtf8InternalEncoding();
+#endif
+
+  for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+    const int expectedRole = cases[i].expectedRole;
+    const char *const ptr = cases[i].text;
+    set_subtest("%s/%d", ptr, expectedRole);
+
+    const char *const end = ptr + strlen(ptr);
+    PROLOG_STATE state;
+    memset(&state, 0, sizeof(state));
+
+#if defined(XML_TESTING) // symbol attlist2 is not public
+    const int actualRole = attlist2(&state, XML_TOK_NAME, ptr, end, enc);
+    assert_true(actualRole == expectedRole);
+#else
+    UNUSED_P(state);
+    UNUSED_P(end);
+#endif
+  }
+}
+END_TEST
+
 void
 make_role_test_case(Suite *s) {
   TCase *const tc_role = tcase_create("role tests");
   suite_add_tcase(s, tc_role);
+
+  tcase_add_test(tc_role, test_role_attlist2_for_xml_tok_name);
 }
