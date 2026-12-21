@@ -338,7 +338,9 @@ externalEntityRefStream(XML_Parser parser, const XML_Char *context,
     XML_ParserFree(entParser);
     return XML_STATUS_ERROR;
   }
-  ret = ((processStream(filename, entParser) == XMLWF_ERROR_NONE) ? 1 : 0);
+  ret = ((processStream(filename, entParser) == XMLWF_ERROR_NONE)
+             ? XML_STATUS_OK
+             : XML_STATUS_ERROR);
   free(s);
   XML_ParserFree(entParser);
   return ret;
