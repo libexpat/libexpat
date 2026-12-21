@@ -768,12 +768,12 @@ attlist2(PROLOG_STATE *state, int tok, const char *ptr, const char *end,
         state->handler = attlist8;
         return pairs[i].role;
       }
-  }
     if (XmlNameMatchesAscii(enc, ptr, end, KW_NOTATION)) {
       state->handler = attlist5;
       return XML_ROLE_ATTLIST_NONE;
     }
     break;
+  }
   case XML_TOK_OPEN_PAREN:
     state->handler = attlist3;
     return XML_ROLE_ATTLIST_NONE;
