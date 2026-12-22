@@ -21,6 +21,146 @@
 //                                   Sebastian Pipping -- Berlin, 2026-09-22 //
 ///////////////////////////////////////////////////////////////////////////////
 
+Release 2.12.0 XXX XXXXXXXX XX XXXX
+        Security fixes:
+           #1534  CVE-2026-137951 -- lib: Fix `storeSelfEntityValue` for
+                    `XML_GE == 0 && defined(XML_UNICODE)`
+           #1535  CVE-2026-141595 -- lib: Avoid per-tag scan over valueless
+                    default attributes
+           #1537  CVE-2026-137992 -- lib: Fix incomplete attribute list
+                    duplicate detection
+           #1542  CVE-2026-139881 -- lib: Fix handling of short reads in
+                    `writeRandomBytes_dev_urandom`
+     #1419 #1545  CVE-2026-141596 -- lib: Fix handling of suspension during
+                    entity-based CDATA section
+           #1575  CVE-2026-154165 -- lib: Be more robust against subparsers
+                    breaking the shared DTD, and fix ouf-of-bounds write in
+                    doProlog.
+                    New error code introduced: XML_ERROR_NOT_SAFE_TO_START.
+                    Please note that backporting commit
+                    0bdbc30831d80b70a02d55502b6985389920bcc8 alone will /not/
+                    cover all flavors of this vulnerability, despite the CVE
+                    record linking to it for a fix.
+
+        Bug fixes:
+           #1523  lib: Address strict aliasing violation within the hash table
+                    implementation
+           #1538  lib: Fix handling of suspension from within an XML
+                    declaration handler
+           #1543  lib: Fix XML_SetHashSalt for 0 after prior non-0 calls
+           #1554  lib: Stop leaving half-done attribute entries behind in
+                    `getAttributeId`
+           #1566  lib: Stop leaving half-done element type entries behind on
+                    OOM
+     #1589 #1592  lib: Fix partial character recognition in the content
+                    tokenizer
+           #1598  lib: Make "]]]>" close an ignore section
+     #1602 #1603  lib: Reject incomplete trailing whitespace characters in
+                    `epilogProcessor`
+     #1580 #1612  lib: Fix newline normalization in system identifiers
+     #1579 #1613  lib: Fix qname validation
+           #1606  lib: Fix handling of external parameter entities /
+                    Use `callStoreEntityValue` in `entityValueInitProcessor`
+                    and `entityValueProcessor`
+     #1560 #1567  xmlwf: Fix malformed meta entity output
+     #1562 #1568  xmlwf: Make -c turn off -n regardless of option order
+  #1561 #1571 ..
+           #1596  xmlwf: Improve out-of-memory handling
+     #1563 #1573  xmlwf: Use a namespace separator that works with `-m -n`
+     #1564 #1604  xmlwf: Fix output of copy mode for files with external
+                    elements
+
+        Other changes:
+           #1536  lib: Make `trimToCompleteUtf8Characters` more robust towards
+                    malformed UTF-8
+           #1478  lib: Resolve black magic in function `attlist2`
+           #1548  lib: Make tag closing level comparison more robust
+           #1551  lib: Address Clang -Warray-bounds for 32-bit builds with
+                    2-byte XML_Char
+           #1555  lib: Protect against hash salt changes after parsing
+           #1558  lib: Stop `XML_ParserReset` from damaging subparsers
+           #1582  lib: Give parent parsers access to their subparsers
+           #1605  lib: Remove two stale `UINT_MAX >= SIZE_MAX` guards
+           #1619  lib: Fix a typo in a code comment
+           #1623  lib: Reject suspension from outside handlers
+     #1590 #1591  CMake: Allow limiting the test suite to the public API using
+                    -DEXPAT_BUILD_INTERNAL_TESTS=OFF. Usage is not advised.
+           #1553  CMake|fuzzers: Bump pinned libprotobuf-mutator to 1.5
+           #1599  Autotools: Drop zombie target "buildlib" from Makefile.am
+           #1600  Autools: Drop trailing whitespace from toplevel Makefile.am
+           #1524  tests: Cover #FIXED attribute declarations with function
+                    `XML_AttlistDeclHandler`
+     #1525 #1526  tests: Drop test `test_buffer_can_grow_to_max`
+           #1531  tests: Cover `XML_ErrorString` for all known error codes
+           #1549  tests: Make the runtests output report runtime per test
+           #1593  tests|CMake: Start covering the xmlwf CLI explicitly
+           #1608  fuzzers: Walk the content models without recursion in
+                    xml_lpm_fuzzer
+           #1530  docs: Fix prototypes that disagree with `expat.h` in
+                    `doc/reference.html`
+           #1539  docs: Document environment variables in `doc/xmlwf.xml`
+           #1544  docs: Drop false statement about `XML_SetHashSalt`
+                    from `doc/reference.html`
+     #1565 #1569  docs: Document built-in encoding precedence
+     #1559 #1570  docs: Document version values in the XML declaration callback
+           #1576  docs: Remove non-visible characters from the change log
+     #1587 #1601  docs: Improve CONTRIBUTING.md
+           #1610  docs: Document HP-UX as unsupported in README.md, and be
+                    clear that Expat is not a museum
+           #1532  qa.sh: Add support for TypeSanitizer (TySan) with Clang
+
+        Infrastructure:
+           #1527  CI: Verify the minimum-version CMake installer
+           #1529  CI: Verify the HTML Tidy package before installation
+           #1547  CI: Bump to XML::Parser 2.61 in `perl-integration.yml`
+     #1550 #1572  CI: Give case `-DEXPAT_CHAR_TYPE=wchar_t` case more leeway
+                    in `mingw-clang.yml`
+           #1552  CI: Fix job names in `mingw-clang.yml`
+     #1556 #1597  CI: Bump LLVM MinGW to 20261215 with LLVM 23.1.8
+           #1557  CI: Use sha256sum with --strict consistently
+           #1585  CI: Bump to WASI SDK 35
+           #1586  CI: Bump Cppcheck to 2.23.0
+           #1614  CI: Make GitHub Actions cancel in-progress runs of the same
+                    concurrency for all branches but `master`
+           #1617  CI: Make the CI detect and reject invisible characters
+
+        Special thanks to:
+            Akk0-Kagari
+            Alexander Bluhm
+            Andre Devay
+            Andy Zhang
+            Augustya Singh
+            Bartłomiej Dmitruk
+            Cameron Sparks
+            Fabian Wahle (Hap Security)
+            hyc-alt
+            Ion Tereshenko
+            Julio Iglesia
+            Luis Arancibia
+            marco8154
+            Marco Maggi
+            Marius van der Wijden
+            Myagmartseren (team Kheshig)
+            Nick Wellnhofer
+            Nurullah Özatak
+            Oswaldo Alejandro Enciso
+            Pascal Cuoq
+            Redele Milán
+            Ryan VanderMeulen
+            Scott Moore
+            Su ShengWen
+            Thai Duong
+            Thalha Ahmed
+            XueHua-s
+                 and
+            Anthropic
+            Calif.io
+            City of Munich Open Source Sabbatical
+            Clang TypeSanitizer
+            Striga.ai
+            TrustInSoft
+            VulnCheck
+
 Release 2.11.0 Mon November 23 2026
         Security fixes:
            #1492  CVE-2026-124317 -- Fix overread in unknown encoding decoder
