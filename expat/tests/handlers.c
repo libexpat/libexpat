@@ -990,22 +990,24 @@ external_entity_valuer(XML_Parser parser, const XML_Char *context,
         == XML_STATUS_ERROR)
       xml_failure(ext_parser);
   } else if (! xcscmp(systemId, XCS("004-2.ent"))) {
-    ExtFaults *fault = XML_GetUserData(parser);
+    ExtValueFaults *fault = XML_GetUserData(parser);
     enum XML_Status status;
-    enum XML_Error error;
+    enum XML_Error expectedError;
 
-    status = XML_Parse_SINGLE_BYTES(ext_parser, fault->parse_text,
-                                    (int)strlen(fault->parse_text), XML_TRUE);
-    if (fault->error == XML_ERROR_NONE) {
+    assert_true(fault->callCount < 2);
+    expectedError = (fault->callCount == 0) ? fault->entityValueError
+                                            : fault->prologError;
+    fault->callCount++;
+
+    status = XML_Parse_SINGLE_BYTES(ext_parser, fault->parseText,
+                                    (int)strlen(fault->parseText), XML_TRUE);
+    if (expectedError == XML_ERROR_NONE) {
       if (status == XML_STATUS_ERROR)
         xml_failure(ext_parser);
     } else {
       if (status != XML_STATUS_ERROR)
-        fail(fault->fail_text);
-      error = XML_GetErrorCode(ext_parser);
-      if (error != fault->error
-          && (fault->error != XML_ERROR_XML_DECL
-              || error != XML_ERROR_TEXT_DECL))
+        fail(fault->failText);
+      if (XML_GetErrorCode(ext_parser) != expectedError)
         xml_failure(ext_parser);
     }
   }
