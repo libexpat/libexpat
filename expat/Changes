@@ -108,6 +108,9 @@ Release 2.12.0 XXX XXXXXXXX XX XXXX
            #1610  docs: Document HP-UX as unsupported in README.md, and be
                     clear that Expat is not a museum
            #1532  qa.sh: Add support for TypeSanitizer (TySan) with Clang
+     #1616 #1618  Version info bumped from 15:0:14 (libexpat*.so.1.14.0)
+                    to 16:0:15 (libexpat*.so.1.15.0); see https://verbump.de/
+                    for what these numbers do
 
         Infrastructure:
            #1527  CI: Verify the minimum-version CMake installer
