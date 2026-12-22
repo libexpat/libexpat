@@ -45,7 +45,8 @@ __  __            _
 #include "internal.h" // for XmlBigCount
 #include "xcs.h"      // for xcslen
 
-#include <string.h> // for strlen
+#include <stdbool.h> // for bool, false, true
+#include <string.h>  // for strlen
 
 static void
 assert_entity_expanded_size_equals(XML_Parser parser, const char *text,
@@ -253,6 +254,101 @@ START_TEST(test_scan_entity_text) {
 }
 END_TEST
 
+#ifdef XML_DTD
+typedef struct {
+  const char *outerEntContent;
+  bool fooSeen;
+  bool fooMatches;
+} ext_pe_entity_value_data;
+
+static int XMLCALL
+ext_pe_entity_value_ref_handler(XML_Parser parser, const XML_Char *context,
+                                const XML_Char *base, const XML_Char *systemId,
+                                const XML_Char *publicId) {
+  UNUSED_P(base);
+  UNUSED_P(publicId);
+  ext_pe_entity_value_data *const data = XML_GetUserData(parser);
+  const char *content = NULL;
+
+  if (systemId && xcscmp(systemId, XCS("ext.dtd")) == 0) {
+    content = "<!ENTITY % inner 'hello'>\n"
+              "<!ENTITY % outer SYSTEM 'outer.ent'>\n"
+              "<!ENTITY foo '%outer; world'>\n"
+              "<!ENTITY bar '%inner;'>\n";
+  } else if (systemId && xcscmp(systemId, XCS("outer.ent")) == 0) {
+    content = data->outerEntContent;
+  } else {
+    assert_true(0 && "unexpected system ID");
+    return XML_STATUS_ERROR;
+  }
+
+  XML_Parser sub = XML_ExternalEntityParserCreate(parser, context, NULL);
+  if (! sub)
+    return XML_STATUS_ERROR;
+
+  enum XML_Status st = XML_Parse64(sub, content, strlen(content), XML_TRUE);
+  XML_ParserFree(sub);
+  return st;
+}
+
+static void XMLCALL
+ext_pe_entity_value_decl_handler(void *userData, const XML_Char *entityName,
+                                 int is_parameter_entity, const XML_Char *value,
+                                 int value_length, const XML_Char *base,
+                                 const XML_Char *systemId,
+                                 const XML_Char *publicId,
+                                 const XML_Char *notationName) {
+  UNUSED_P(is_parameter_entity);
+  UNUSED_P(base);
+  UNUSED_P(systemId);
+  UNUSED_P(publicId);
+  UNUSED_P(notationName);
+  ext_pe_entity_value_data *const data = userData;
+  if (value && xcscmp(entityName, XCS("foo")) == 0) {
+    data->fooSeen = true;
+    const XML_Char *const expected = XCS("hello world");
+    data->fooMatches
+        = (value_length == (int)xcslen(expected)
+           && memcmp(value, expected, (size_t)value_length * sizeof(XML_Char))
+                  == 0);
+  }
+}
+
+static void
+run_ext_pe_entity_value_test(const char *outerEntContent) {
+  const char *const doc = "<!DOCTYPE doc SYSTEM \"ext.dtd\">\n"
+                          "<doc>&foo;</doc>";
+  ext_pe_entity_value_data data = {outerEntContent, false, false};
+
+  XML_Parser parser = XML_ParserCreate(NULL);
+  assert_true(parser != NULL);
+  XML_SetUserData(parser, &data);
+  XML_SetParamEntityParsing(parser, XML_PARAM_ENTITY_PARSING_ALWAYS);
+  XML_SetExternalEntityRefHandler(parser, ext_pe_entity_value_ref_handler);
+  XML_SetEntityDeclHandler(parser, ext_pe_entity_value_decl_handler);
+
+  assert_true(XML_Parse64(parser, doc, strlen(doc), XML_TRUE) == XML_STATUS_OK);
+  assert_true(data.fooSeen);
+  assert_true(data.fooMatches);
+
+  XML_ParserFree(parser);
+}
+
+START_TEST(test_ext_pe_in_entity_value_no_xml_decl) {
+  if (g_chunkSize != 0)
+    return;
+  run_ext_pe_entity_value_test("%inner;");
+}
+END_TEST
+
+START_TEST(test_ext_pe_in_entity_value_with_xml_decl) {
+  if (g_chunkSize != 0)
+    return;
+  run_ext_pe_entity_value_test("<?xml version=\"1.0\"?>%inner;");
+}
+END_TEST
+#endif /* XML_DTD */
+
 void
 make_entities_test_case(Suite *s) {
   TCase *const tc_entities = tcase_create("entities tests");
@@ -260,4 +356,8 @@ make_entities_test_case(Suite *s) {
   tcase_add_test(tc_entities, test_is_cdata_comment_or_pi_start);
   tcase_add_test(tc_entities, test_is_predefined_entity_name);
   tcase_add_test(tc_entities, test_scan_entity_text);
+#ifdef XML_DTD
+  tcase_add_test(tc_entities, test_ext_pe_in_entity_value_no_xml_decl);
+  tcase_add_test(tc_entities, test_ext_pe_in_entity_value_with_xml_decl);
+#endif /* XML_DTD */
 }
