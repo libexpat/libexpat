@@ -5878,7 +5878,8 @@ entityValueProcessor(XML_Parser parser, const char *s, const char *end,
   int tok;
 
   for (;;) {
-    tok = XmlPrologTok(enc, start, end, &next, parser->m_ns);
+    next = start;
+    tok = XmlEntityValueTok(enc, start, end, &next, parser->m_ns);
     /* Note: These bytes are accounted later in:
              - storeEntityValue
     */
@@ -5889,25 +5890,27 @@ entityValueProcessor(XML_Parser parser, const char *s, const char *end,
       }
       switch (tok) {
       case XML_TOK_INVALID:
+        parser->m_eventPtr = next;
         return XML_ERROR_INVALID_TOKEN;
       case XML_TOK_PARTIAL:
+        parser->m_eventPtr = start;
         return XML_ERROR_UNCLOSED_TOKEN;
       case XML_TOK_PARTIAL_CHAR:
+        parser->m_eventPtr = start;
         return XML_ERROR_PARTIAL_CHAR;
+      case XML_TOK_TRAILING_CR:
+        /* At end of final buffer, advance past the lone CR so the next
+           iteration hits XML_TOK_NONE (or flags an odd trailing byte in
+           UTF-16) and storeEntityValue() normalizes the CR to LF.
+        */
+        start += enc->minBytesPerChar;
+        continue;
       case XML_TOK_NONE: /* start == end */
       default:
         break;
       }
       /* found end of entity value - can store it now */
       return callStoreEntityValue(parser, enc, s, end, XML_ACCOUNT_DIRECT);
-    }
-    /* If we get this token, we have the start of what might be a
-       normal tag, but not a declaration (i.e. it doesn't begin with
-       "<!" or "<?").  In a DTD context, that isn't legal.
-    */
-    else if (tok == XML_TOK_INSTANCE_START) {
-      *nextPtr = next;
-      return XML_ERROR_SYNTAX;
     }
 
     start = next;

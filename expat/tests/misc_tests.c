@@ -1054,11 +1054,7 @@ START_TEST(test_misc_no_infinite_loop_issue_1161) {
   assert_true(XML_Parse_SINGLE_BYTES(parser, text, (int)strlen(text), XML_TRUE)
               == XML_STATUS_ERROR);
 
-#if defined(XML_DTD)
-  assert_true(XML_GetErrorCode(parser) == XML_ERROR_EXTERNAL_ENTITY_HANDLING);
-#else
   assert_true(XML_GetErrorCode(parser) == XML_ERROR_NO_ELEMENTS);
-#endif
 
   XML_ParserFree(parser);
 }
