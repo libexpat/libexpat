@@ -60,3 +60,8 @@ jobs:
         # "arameter" is from "[p]arameter" in xmlwf help output
         # "otation" is from "[n]otation" in xmlwf help output
         ignore_words_list: arameter,otation
+
+    - name: Detect and reject invisible characters
+      run: |
+        set -o pipefail -x
+        git ls-files | xargs .github/workflows/scripts/drop_invisible_characters.py
