@@ -2499,7 +2499,7 @@ isAnyParserSharingTheDtdBusy(XML_Parser givenParser) {
     }
   }
 
-  // We proceseds the whole queue without finding any active shared-DTD parsers
+  // We processed the whole queue without finding any active shared-DTD parsers
   result = false;
 
 clean_queue:
