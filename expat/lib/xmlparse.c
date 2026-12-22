@@ -17,7 +17,7 @@
    Copyright (c) 2016      Gaurav <g.gupta@samsung.com>
    Copyright (c) 2016      Thomas Beutlich <tc@tbeu.de>
    Copyright (c) 2016      Gustavo Grieco <gustavo.grieco@imag.fr>
-   Copyright (c) 2016      Pascal Cuoq <cuoq@trust-in-soft.com>
+   Copyright (c) 2016-2026 Pascal Cuoq <cuoq@trust-in-soft.com>
    Copyright (c) 2016      Ed Schouten <ed@nuxi.nl>
    Copyright (c) 2017-2022 Rhodri James <rhodri@wildebeest.org.uk>
    Copyright (c) 2017      Václav Slavík <vaclav@slavik.io>
@@ -60,6 +60,13 @@
    Copyright (c) 2026      Junki Lee <junkilee80@gmail.com>
    Copyright (c) 2026      Shani Yosef <shani.yosef@echo.ai>
    Copyright (c) 2026      Pu Cheng <geekshampoo@qq.com>
+   Copyright (c) 2026      Cameron Sparks <cam@sparksd.net>
+   Copyright (c) 2026      Nurullah Özatak <ozataknurullah@gmail.com>
+   Copyright (c) 2026      Ryan VanderMeulen <rvandermeulen@mozilla.com>
+   Copyright (c) 2026      Thalha Ahmed <sheikthalah035@gmail.com>
+   Copyright (c) 2026      Augustya Singh <officialaugwork@gmail.com>
+   Copyright (c) 2026      Julio Iglesia <julioiglesia1506@gmail.com>
+   Copyright (c) 2026      Oswaldo Alejandro Enciso <enciso573@gmail.com>
    Licensed under the MIT license:
 
    Permission is  hereby granted,  free of charge,  to any  person obtaining

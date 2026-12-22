@@ -28,6 +28,9 @@
    Copyright (c) 2026      Braian Plaku <braianplaku@gmail.com>
    Copyright (c) 2026      Filippo Tedeschi <filippotedeschi98@gmail.com>
    Copyright (c) 2026      Alexander Bluhm <alexander.bluhm@gmx.net>
+   Copyright (c) 2026      Andre Devay <andretorresdg@alumni.usp.br>
+   Copyright (c) 2026      Nurullah Özatak <ozataknurullah@gmail.com>
+   Copyright (c) 2026      Julio Iglesia <julioiglesia1506@gmail.com>
    Licensed under the MIT license:
 
    Permission is  hereby granted,  free of charge,  to any  person obtaining

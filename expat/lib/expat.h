@@ -22,6 +22,7 @@
    Copyright (c) 2025      Matthew Fernandez <matthew.fernandez@gmail.com>
    Copyright (c) 2026      Braian Plaku <braianplaku@gmail.com>
    Copyright (c) 2026      Xisco Fauli <xiscofauli@libreoffice.org>
+   Copyright (c) 2026      Andre Devay <andretorresdg@alumni.usp.br>
    Licensed under the MIT license:
 
    Permission is  hereby granted,  free of charge,  to any  person obtaining

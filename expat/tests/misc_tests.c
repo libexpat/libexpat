@@ -27,6 +27,8 @@
    Copyright (c) 2026      Junki Lee <junkilee80@gmail.com>
    Copyright (c) 2026      Pu Cheng <geekshampoo@qq.com>
    Copyright (c) 2026      Basheer Al-Jarrah <basheermazari4@gmail.com>
+   Copyright (c) 2026      Andre Devay <andretorresdg@alumni.usp.br>
+   Copyright (c) 2026      Cameron Sparks <cam@sparksd.net>
    Licensed under the MIT license:
 
    Permission is  hereby granted,  free of charge,  to any  person obtaining
