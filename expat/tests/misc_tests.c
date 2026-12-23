@@ -379,6 +379,271 @@ START_TEST(test_misc_utf16le) {
 }
 END_TEST
 
+/* A byte order mark decides; without one, an encoding named out-of-band
+ * decides, and is not replaced by a guess from the NUL bytes of the document.
+ * See https://github.com/libexpat/libexpat/issues/1574
+ */
+START_TEST(test_misc_protocol_encoding_beats_utf16_detection_issue_1574) {
+  /* <q>😀</q>, with the emoji so that ASCII-only content cannot pass by
+     accident in the cases that must decode UTF-16. */
+  static const char ascii[] = "<q>Hi</q>";
+  static const char utf8[] = "<q>\xF0\x9F\x98\x80</q>";
+  static const char utf8_bom[] = "\xEF\xBB\xBF<q>\xF0\x9F\x98\x80</q>";
+  static const char utf16le[] = "<\0q\0>\0\x3D\xD8\x00\xDE<\0/\0q\0>\0";
+  static const char utf16be[] = "\0<\0q\0>\xD8\x3D\xDE\x00\0<\0/\0q\0>";
+  static const char utf16le_bom[]
+      = "\xFF\xFE<\0q\0>\0\x3D\xD8\x00\xDE<\0/\0q\0>\0";
+  static const char utf16be_bom[]
+      = "\xFE\xFF\0<\0q\0>\xD8\x3D\xDE\x00\0<\0/\0q\0>";
+  const XML_Char *const emoji = XCS("\U0001F600");
+
+  struct TestCase {
+    const char *name;
+    const XML_Char *encoding; /* NULL: no encoding named out-of-band */
+    const char *data;
+    size_t len;
+    enum XML_Error expectedError; /* XML_ERROR_NONE: the document parses */
+    const XML_Char *expectedText; /* only used when the document parses */
+  };
+
+  const struct TestCase cases[] = {
+      /* Without an encoding named out-of-band, detection is unchanged. */
+      {"no encoding, UTF-16LE", NULL, utf16le, sizeof(utf16le) - 1,
+       XML_ERROR_NONE, emoji},
+      {"no encoding, UTF-16BE", NULL, utf16be, sizeof(utf16be) - 1,
+       XML_ERROR_NONE, emoji},
+
+      /* A named encoding that fixes the byte order is not replaced. */
+      {"US-ASCII, UTF-16LE", XCS("US-ASCII"), utf16le, sizeof(utf16le) - 1,
+       XML_ERROR_INVALID_TOKEN, NULL},
+      {"US-ASCII, UTF-16BE", XCS("US-ASCII"), utf16be, sizeof(utf16be) - 1,
+       XML_ERROR_INVALID_TOKEN, NULL},
+      {"UTF-8, UTF-16LE", XCS("UTF-8"), utf16le, sizeof(utf16le) - 1,
+       XML_ERROR_INVALID_TOKEN, NULL},
+      {"ISO-8859-1, UTF-16LE", XCS("ISO-8859-1"), utf16le, sizeof(utf16le) - 1,
+       XML_ERROR_INVALID_TOKEN, NULL},
+      {"UTF-16BE, UTF-16LE", XCS("UTF-16BE"), utf16le, sizeof(utf16le) - 1,
+       XML_ERROR_SYNTAX, NULL},
+      {"UTF-16LE, UTF-16BE", XCS("UTF-16LE"), utf16be, sizeof(utf16be) - 1,
+       XML_ERROR_SYNTAX, NULL},
+
+      /* "UTF-16" without a byte order mark is big-endian (RFC 2781, section
+         4.3), so little-endian input is read as big-endian and is not
+         well-formed. */
+      {"UTF-16, UTF-16LE", XCS("UTF-16"), utf16le, sizeof(utf16le) - 1,
+       XML_ERROR_SYNTAX, NULL},
+      {"UTF-16, UTF-16BE", XCS("UTF-16"), utf16be, sizeof(utf16be) - 1,
+       XML_ERROR_NONE, emoji},
+
+      /* A byte order mark makes bare "UTF-16" unambiguous, and still wins. */
+      {"UTF-16, UTF-16LE BOM", XCS("UTF-16"), utf16le_bom,
+       sizeof(utf16le_bom) - 1, XML_ERROR_NONE, emoji},
+      {"UTF-16, UTF-16BE BOM", XCS("UTF-16"), utf16be_bom,
+       sizeof(utf16be_bom) - 1, XML_ERROR_NONE, emoji},
+
+      /* A named encoding that matches the document keeps working. */
+      {"US-ASCII, ASCII", XCS("US-ASCII"), ascii, sizeof(ascii) - 1,
+       XML_ERROR_NONE, XCS("Hi")},
+      {"UTF-8, UTF-8", XCS("UTF-8"), utf8, sizeof(utf8) - 1, XML_ERROR_NONE,
+       emoji},
+      {"UTF-16LE, UTF-16LE", XCS("UTF-16LE"), utf16le, sizeof(utf16le) - 1,
+       XML_ERROR_NONE, emoji},
+      {"UTF-16BE, UTF-16BE", XCS("UTF-16BE"), utf16be, sizeof(utf16be) - 1,
+       XML_ERROR_NONE, emoji},
+
+      /* A byte order mark still takes precedence over a named encoding. */
+      {"US-ASCII, UTF-8 BOM", XCS("US-ASCII"), utf8_bom, sizeof(utf8_bom) - 1,
+       XML_ERROR_NONE, emoji},
+      {"UTF-8, UTF-16LE BOM", XCS("UTF-8"), utf16le_bom,
+       sizeof(utf16le_bom) - 1, XML_ERROR_NONE, emoji},
+      {"UTF-16LE, UTF-16BE BOM", XCS("UTF-16LE"), utf16be_bom,
+       sizeof(utf16be_bom) - 1, XML_ERROR_NONE, emoji},
+  };
+
+  for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+    const struct TestCase *const t = &cases[i];
+    CharData storage;
+
+    set_subtest("%s", t->name);
+
+    XML_Parser parser = XML_ParserCreate(t->encoding);
+    assert_true(parser != NULL);
+    CharData_Init(&storage);
+    XML_SetUserData(parser, &storage);
+    XML_SetCharacterDataHandler(parser, accumulate_characters);
+    const enum XML_Status status
+        = XML_Parse64_SINGLE_BYTES(parser, t->data, t->len, XML_TRUE);
+    const enum XML_Status expectedStatus = (t->expectedError == XML_ERROR_NONE)
+                                               ? XML_STATUS_OK
+                                               : XML_STATUS_ERROR;
+    assert_true(status == expectedStatus);
+    assert_true(XML_GetErrorCode(parser) == t->expectedError);
+    if (t->expectedError == XML_ERROR_NONE)
+      CharData_CheckXMLChars(&storage, t->expectedText);
+    XML_ParserFree(parser);
+  }
+
+  /* XML_SetEncoding sets the same name that XML_ParserCreate would take, and
+     the encoding has to win the same way. */
+  set_subtest("XML_SetEncoding, UTF-16BE vs UTF-16LE");
+  XML_Parser parser = XML_ParserCreate(NULL);
+  assert_true(parser != NULL);
+  assert_true(XML_SetEncoding(parser, XCS("UTF-16BE")) == XML_STATUS_OK);
+  const enum XML_Status status = XML_Parse64_SINGLE_BYTES(
+      parser, utf16le, sizeof(utf16le) - 1, XML_TRUE);
+  assert_true(status == XML_STATUS_ERROR);
+  assert_true(XML_GetErrorCode(parser) == XML_ERROR_SYNTAX);
+  XML_ParserFree(parser);
+}
+END_TEST
+
+/* An encoding from the unknown encoding handler is used as given: neither a
+ * byte order mark nor an initial UTF-16 byte pattern takes precedence over
+ * it.  See `XML_SetUnknownEncodingHandler` in the API reference.
+ */
+static int XMLCALL
+miscLatin1EncodingHandler(void *data, const XML_Char *name,
+                          XML_Encoding *info) {
+  UNUSED_P(data);
+  UNUSED_P(name);
+  for (int i = 0; i < 256; i++)
+    info->map[i] = i;
+  info->data = NULL;
+  info->convert = NULL;
+  info->release = NULL;
+  return XML_STATUS_OK;
+}
+
+START_TEST(test_misc_unknown_encoding_handler_used_as_given) {
+  /* <q>Hi</q> */
+  static const char ascii[] = "<q>Hi</q>";
+  static const char utf8_bom[] = "\xEF\xBB\xBF<q>Hi</q>";
+  static const char utf16le[] = "<\0q\0>\0H\0i\0<\0/\0q\0>\0";
+
+  struct TestCase {
+    const char *name;
+    const char *data;
+    size_t len;
+    enum XML_Error expectedError; /* XML_ERROR_NONE: the document parses */
+  };
+
+  const struct TestCase cases[] = {
+      {"plain ASCII", ascii, sizeof(ascii) - 1, XML_ERROR_NONE},
+      /* The handler maps 0xEF to a character, so the BOM is data. */
+      {"UTF-8 BOM", utf8_bom, sizeof(utf8_bom) - 1, XML_ERROR_INVALID_TOKEN},
+      /* NUL is a character to the handler, so nothing is read as UTF-16. */
+      {"BOM-less UTF-16LE", utf16le, sizeof(utf16le) - 1,
+       XML_ERROR_INVALID_TOKEN},
+  };
+
+  for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+    const struct TestCase *const t = &cases[i];
+
+    set_subtest("%s", t->name);
+
+    XML_Parser parser = XML_ParserCreate(XCS("x-unknown-encoding"));
+    assert_true(parser != NULL);
+    XML_SetUnknownEncodingHandler(parser, miscLatin1EncodingHandler, NULL);
+    const enum XML_Status status
+        = XML_Parse64_SINGLE_BYTES(parser, t->data, t->len, XML_TRUE);
+    const enum XML_Status expectedStatus = (t->expectedError == XML_ERROR_NONE)
+                                               ? XML_STATUS_OK
+                                               : XML_STATUS_ERROR;
+    assert_true(status == expectedStatus);
+    assert_true(XML_GetErrorCode(parser) == t->expectedError);
+    XML_ParserFree(parser);
+  }
+}
+END_TEST
+
+/* A text entity keeps its own rules: this change is about the document
+ * entity only.  The initial-byte pattern still beats the encoding argument for
+ * some arguments and still loses to it for others, exactly as before.  Both
+ * directions are pinned here, because a status check alone cannot tell the two
+ * readings apart: both are well-formed documents.
+ */
+static const char g_miscUtf16leEntity[] = "<\0q\0>\0H\0i\0<\0/\0q\0>\0";
+static const XML_Char *g_miscEntityArgument;
+static int g_miscEntityElements;
+static CharData g_miscEntityText;
+
+static void XMLCALL
+miscEntityStartElement(void *userData, const XML_Char *name,
+                       const XML_Char **atts) {
+  UNUSED_P(userData);
+  UNUSED_P(name);
+  UNUSED_P(atts);
+  g_miscEntityElements++;
+}
+
+static int XMLCALL
+processUtf16leEntityWithArgument(XML_Parser parser, const XML_Char *context,
+                                 const XML_Char *base, const XML_Char *systemId,
+                                 const XML_Char *publicId) {
+  UNUSED_P(base);
+  UNUSED_P(systemId);
+  UNUSED_P(publicId);
+
+  XML_Parser subParser
+      = XML_ExternalEntityParserCreate(parser, context, g_miscEntityArgument);
+  assert_true(subParser != NULL);
+  g_miscEntityElements = 0;
+  CharData_Init(&g_miscEntityText);
+  XML_SetUserData(subParser, &g_miscEntityText);
+  XML_SetCharacterDataHandler(subParser, accumulate_characters);
+  XML_SetStartElementHandler(subParser, miscEntityStartElement);
+  assert_true(XML_Parse64_SINGLE_BYTES(subParser, g_miscUtf16leEntity,
+                                       sizeof(g_miscUtf16leEntity) - 1,
+                                       XML_TRUE)
+              == XML_STATUS_OK);
+  assert_true(XML_GetErrorCode(subParser) == XML_ERROR_NONE);
+  XML_ParserFree(subParser);
+
+  return XML_STATUS_OK;
+}
+
+START_TEST(test_misc_external_entity_keeps_utf16_detection) {
+  const char *const doc = "<!DOCTYPE doc [\n"
+                          "  <!ENTITY utf16le SYSTEM 'one'>\n"
+                          "]>\n"
+                          "<doc>&utf16le;</doc>\n";
+
+  struct TestCase {
+    const char *name;
+    const XML_Char *argument;
+    int expectedElements;
+    const XML_Char *expectedText; /* NULL: character data is not asserted */
+  };
+
+  const struct TestCase cases[] = {
+      /* The pattern wins: these arguments would reject the NUL bytes. */
+      {"US-ASCII argument loses to the pattern", XCS("US-ASCII"), 1, XCS("Hi")},
+      {"UTF-8 argument loses to the pattern", XCS("UTF-8"), 1, XCS("Hi")},
+      /* The argument wins: the same bytes are read as big-endian, so no
+         element is ever opened and the data is not "Hi". */
+      {"UTF-16BE argument wins", XCS("UTF-16BE"), 0, NULL},
+  };
+
+  for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+    const struct TestCase *const t = &cases[i];
+
+    set_subtest("%s", t->name);
+
+    g_miscEntityArgument = t->argument;
+    XML_Parser parser = XML_ParserCreate(NULL);
+    assert_true(parser != NULL);
+    XML_SetExternalEntityRefHandler(parser, processUtf16leEntityWithArgument);
+    assert_true(XML_Parse64_SINGLE_BYTES(parser, doc, strlen(doc), XML_TRUE)
+                == XML_STATUS_OK);
+    XML_ParserFree(parser);
+
+    assert_true(g_miscEntityElements == t->expectedElements);
+    if (t->expectedText != NULL)
+      CharData_CheckXMLChars(&g_miscEntityText, t->expectedText);
+  }
+}
+END_TEST
+
 START_TEST(test_misc_utf16_conversion) {
 #if defined(XML_TESTING) // functions XmlGet*Encoding* are not public API
   // Speed things up, the test does not use `XML_Parser`.
@@ -2059,4 +2324,9 @@ make_miscellaneous_test_case(Suite *s) {
   tcase_add_test(tc_misc, test_misc_shared_dtd_robustness_linear);
   tcase_add_test(tc_misc, test_misc_shared_dtd_robustness_tree);
   tcase_add_test(tc_misc, test_misc_nested_element_false_positive);
+  tcase_add_test(tc_misc,
+                 test_misc_protocol_encoding_beats_utf16_detection_issue_1574);
+  tcase_add_test(tc_misc, test_misc_unknown_encoding_handler_used_as_given);
+  tcase_add_test__ifdef_xml_dtd(
+      tc_misc, test_misc_external_entity_keeps_utf16_detection);
 }
