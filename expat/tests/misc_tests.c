@@ -1993,6 +1993,138 @@ START_TEST(test_misc_nested_element_false_positive) {
 }
 END_TEST
 
+struct Issue1577Option {
+  const XML_Char *systemId;
+  const char *parseText;
+  int parseLen; /* < 0 means use strlen(parseText) */
+  bool singleShot;
+};
+
+struct Issue1577Data {
+  const struct Issue1577Option *options;
+  CharData storage;
+  enum XML_Error lastExtError;
+  int64_t lastExtErrorByteIndex;
+};
+
+static int XMLCALL
+issue_1577_ext_ref_handler(XML_Parser parser, const XML_Char *context,
+                           const XML_Char *base, const XML_Char *systemId,
+                           const XML_Char *publicId) {
+  struct Issue1577Data *const data = XML_GetUserData(parser);
+  const struct Issue1577Option *opt = data->options;
+  UNUSED_P(base);
+  UNUSED_P(publicId);
+  while (opt->systemId != NULL) {
+    if (xcscmp(opt->systemId, systemId) == 0) {
+      XML_Parser extParser
+          = XML_ExternalEntityParserCreate(parser, context, NULL);
+      assert_true(extParser != NULL);
+      const int len
+          = (opt->parseLen >= 0) ? opt->parseLen : (int)strlen(opt->parseText);
+      enum XML_Status status
+          = opt->singleShot
+                ? XML_Parse(extParser, opt->parseText, len, XML_TRUE)
+                : XML_Parse_SINGLE_BYTES(extParser, opt->parseText, len,
+                                         XML_TRUE);
+      if (status != XML_STATUS_OK && data->lastExtError == XML_ERROR_NONE) {
+        data->lastExtError = XML_GetErrorCode(extParser);
+        data->lastExtErrorByteIndex = XML_GetCurrentByteIndex64(extParser);
+      }
+      XML_ParserFree(extParser);
+      return (status == XML_STATUS_OK) ? XML_STATUS_OK : XML_STATUS_ERROR;
+    }
+    opt++;
+  }
+  return XML_STATUS_ERROR;
+}
+
+static void XMLCALL
+issue_1577_char_handler(void *userData, const XML_Char *s, int len) {
+  struct Issue1577Data *const data = userData;
+  CharData_AppendXMLChars(&data->storage, s, len);
+}
+
+START_TEST(test_misc_ext_param_entity_in_entity_value_issue_1577) {
+  const char *const doc = "<!DOCTYPE test SYSTEM 'dtd.ent'>\n"
+                          "<test>&ge;</test>";
+  const struct {
+    const char *ent;
+    const XML_Char *expected; /* NULL means expect error */
+    enum XML_Error expectedExtError;
+    int64_t expectedErrorByteIndex;
+    bool singleShot;
+  } cases[] = {
+      {"$hello", XCS("$hello"), XML_ERROR_NONE, -1, false},
+      {"'t", XCS("'t"), XML_ERROR_NONE, -1, false},
+      {";semi'quote", XCS(";semi'quote"), XML_ERROR_NONE, -1, false},
+      {"\xEF\xBB\xBF$bom", XCS("$bom"), XML_ERROR_NONE, -1, false},
+      {"\xEF\xBB\xBF<?xml version='1.0' encoding='utf-8'?>$bomdecl",
+       XCS("$bomdecl"), XML_ERROR_NONE, -1, false},
+      {"<?xml version='1.0' encoding='utf-8'?>$decl", XCS("$decl"),
+       XML_ERROR_NONE, -1, false},
+      {"hello\r", XCS("hello\n"), XML_ERROR_NONE, -1, false},
+      {"hello\r", XCS("hello\n"), XML_ERROR_NONE, -1, true},
+      {"\r", XCS("\n"), XML_ERROR_NONE, -1, false},
+      {"\r", XCS("\n"), XML_ERROR_NONE, -1, true},
+      /* CharData handler collects character data only, not <inner> markup */
+      {"<inner>ok</inner>", XCS("ok"), XML_ERROR_NONE, -1, false},
+      /* BT_NONXML, BT_MALFORM, BT_TRAIL at start of entity */
+      {"\x01z", NULL, XML_ERROR_INVALID_TOKEN, 0, false},
+      {"\xFFz", NULL, XML_ERROR_INVALID_TOKEN, 0, false},
+      {"\x80z", NULL, XML_ERROR_INVALID_TOKEN, 0, false},
+      {"<?xml version='1.0'", NULL, XML_ERROR_UNCLOSED_TOKEN, 0, false},
+      /* BT_NONXML, BT_MALFORM, BT_TRAIL, partial UTF-8 after valid prefix */
+      {"a\x01z", NULL, XML_ERROR_INVALID_TOKEN, 1, true},
+      {"a\xFFz", NULL, XML_ERROR_INVALID_TOKEN, 1, true},
+      {"a\x80z", NULL, XML_ERROR_INVALID_TOKEN, 1, true},
+      {"a\xe2\x82", NULL, XML_ERROR_PARTIAL_CHAR, 1, true},
+      /* Invalid character inside entity reference */
+      {"a&b$;", NULL, XML_ERROR_INVALID_TOKEN, 3, true},
+  };
+
+  for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+    set_subtest("case %zu", i);
+    XML_Parser parser = XML_ParserCreate(NULL);
+    assert_true(parser != NULL);
+
+    struct Issue1577Option options[] = {
+        {XCS("dtd.ent"), "<!ENTITY % pe SYSTEM 'val.ent'><!ENTITY ge '%pe;'>",
+         -1, false},
+        {XCS("val.ent"), cases[i].ent, -1, cases[i].singleShot},
+        {NULL, NULL, 0, false},
+    };
+    struct Issue1577Data data;
+    data.options = options;
+    data.lastExtError = XML_ERROR_NONE;
+    data.lastExtErrorByteIndex = -1;
+    CharData_Init(&data.storage);
+
+    XML_SetUserData(parser, &data);
+    XML_SetParamEntityParsing(parser, XML_PARAM_ENTITY_PARSING_ALWAYS);
+    XML_SetExternalEntityRefHandler(parser, issue_1577_ext_ref_handler);
+    XML_SetCharacterDataHandler(parser, issue_1577_char_handler);
+
+    enum XML_Status status
+        = XML_Parse_SINGLE_BYTES(parser, doc, (int)strlen(doc), XML_TRUE);
+    if (cases[i].expected != NULL) {
+      if (status != XML_STATUS_OK)
+        xml_failure(parser);
+      CharData_CheckXMLChars(&data.storage, cases[i].expected);
+    } else {
+      assert_true(status == XML_STATUS_ERROR);
+      assert_true(XML_GetErrorCode(parser)
+                  == XML_ERROR_EXTERNAL_ENTITY_HANDLING);
+      assert_true(data.lastExtError == cases[i].expectedExtError);
+      assert_true(data.lastExtErrorByteIndex
+                  == cases[i].expectedErrorByteIndex);
+    }
+
+    XML_ParserFree(parser);
+  }
+}
+END_TEST
+
 void
 make_miscellaneous_test_case(Suite *s) {
   TCase *tc_misc = tcase_create("miscellaneous tests");
@@ -2055,4 +2187,6 @@ make_miscellaneous_test_case(Suite *s) {
   tcase_add_test(tc_misc, test_misc_shared_dtd_robustness_linear);
   tcase_add_test(tc_misc, test_misc_shared_dtd_robustness_tree);
   tcase_add_test(tc_misc, test_misc_nested_element_false_positive);
+  tcase_add_test__ifdef_xml_dtd(
+      tc_misc, test_misc_ext_param_entity_in_entity_value_issue_1577);
 }
