@@ -2125,6 +2125,38 @@ START_TEST(test_misc_ext_param_entity_in_entity_value_issue_1577) {
 }
 END_TEST
 
+/* A 1-byte '<' external PE is valid inside an EntityValue when unexpanded. */
+START_TEST(test_misc_ext_param_entity_single_lt_issue_1577) {
+  set_subtest("1-byte '<'");
+  const char *const docLt = "<!DOCTYPE test SYSTEM 'dtd.ent'>\n"
+                            "<test/>";
+  XML_Parser parser = XML_ParserCreate(NULL);
+  assert_true(parser != NULL);
+
+  struct Issue1577Option options[] = {
+      {XCS("dtd.ent"), "<!ENTITY % pe SYSTEM 'lt.ent'><!ENTITY ge '%pe;'>", -1,
+       false},
+      {XCS("lt.ent"), "<", 1, false},
+      {NULL, NULL, 0, false},
+  };
+  struct Issue1577Data data;
+  data.options = options;
+  data.lastExtError = XML_ERROR_NONE;
+  data.lastExtErrorByteIndex = -1;
+  CharData_Init(&data.storage);
+
+  XML_SetUserData(parser, &data);
+  XML_SetParamEntityParsing(parser, XML_PARAM_ENTITY_PARSING_ALWAYS);
+  XML_SetExternalEntityRefHandler(parser, issue_1577_ext_ref_handler);
+
+  if (XML_Parse_SINGLE_BYTES(parser, docLt, (int)strlen(docLt), XML_TRUE)
+      != XML_STATUS_OK)
+    xml_failure(parser);
+
+  XML_ParserFree(parser);
+}
+END_TEST
+
 void
 make_miscellaneous_test_case(Suite *s) {
   TCase *tc_misc = tcase_create("miscellaneous tests");
@@ -2189,4 +2221,6 @@ make_miscellaneous_test_case(Suite *s) {
   tcase_add_test(tc_misc, test_misc_nested_element_false_positive);
   tcase_add_test__ifdef_xml_dtd(
       tc_misc, test_misc_ext_param_entity_in_entity_value_issue_1577);
+  tcase_add_test__ifdef_xml_dtd(
+      tc_misc, test_misc_ext_param_entity_single_lt_issue_1577);
 }
