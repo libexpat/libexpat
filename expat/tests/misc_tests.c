@@ -2065,6 +2065,7 @@ START_TEST(test_misc_ext_param_entity_in_entity_value_issue_1577) {
        XML_ERROR_NONE, -1, false},
       {"hello\r", XCS("hello\n"), XML_ERROR_NONE, -1, false},
       {"hello\r", XCS("hello\n"), XML_ERROR_NONE, -1, true},
+      {"hello\r\n", XCS("hello\n"), XML_ERROR_NONE, -1, false},
       {"\r", XCS("\n"), XML_ERROR_NONE, -1, false},
       {"\r", XCS("\n"), XML_ERROR_NONE, -1, true},
       /* CharData handler collects character data only, not <inner> markup */
