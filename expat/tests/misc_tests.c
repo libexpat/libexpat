@@ -2157,6 +2157,52 @@ START_TEST(test_misc_ext_param_entity_single_lt_issue_1577) {
 }
 END_TEST
 
+/* Odd-byte UTF-16LE input ending right after '<?xml' must not overread. */
+START_TEST(test_misc_ext_param_entity_odd_utf16le_xml_decl_issue_1577) {
+  static const char utf16leOddXml[11] = {
+      '<', 0, '?', 0, 'x', 0, 'm', 0, 'l', 0, ' ',
+  };
+  const char *const docU16 = "<!DOCTYPE test SYSTEM 'dtd.ent'>\n"
+                             "<test/>";
+  const size_t exactLen = sizeof(utf16leOddXml);
+  char *const exactBuf = malloc(exactLen);
+  assert_true(exactBuf != NULL);
+  memcpy(exactBuf, utf16leOddXml, exactLen);
+
+  for (int mode = 0; mode < 2; mode++) {
+    set_subtest("odd-byte UTF-16LE mode %d", mode);
+    XML_Parser parser = XML_ParserCreate(NULL);
+    assert_true(parser != NULL);
+
+    struct Issue1577Option options[] = {
+        {XCS("dtd.ent"), "<!ENTITY % pe SYSTEM 'u16.ent'><!ENTITY ge '%pe;'>",
+         -1, false},
+        {XCS("u16.ent"), exactBuf, (int)exactLen, mode == 0},
+        {NULL, NULL, 0, false},
+    };
+    struct Issue1577Data data;
+    data.options = options;
+    data.lastExtError = XML_ERROR_NONE;
+    data.lastExtErrorByteIndex = -1;
+    CharData_Init(&data.storage);
+
+    XML_SetUserData(parser, &data);
+    XML_SetParamEntityParsing(parser, XML_PARAM_ENTITY_PARSING_ALWAYS);
+    XML_SetExternalEntityRefHandler(parser, issue_1577_ext_ref_handler);
+
+    enum XML_Status status
+        = XML_Parse_SINGLE_BYTES(parser, docU16, (int)strlen(docU16), XML_TRUE);
+    assert_true(status == XML_STATUS_ERROR);
+    assert_true(XML_GetErrorCode(parser) == XML_ERROR_EXTERNAL_ENTITY_HANDLING);
+    assert_true(data.lastExtError == XML_ERROR_UNCLOSED_TOKEN);
+    assert_true(data.lastExtErrorByteIndex == 10);
+
+    XML_ParserFree(parser);
+  }
+  free(exactBuf);
+}
+END_TEST
+
 void
 make_miscellaneous_test_case(Suite *s) {
   TCase *tc_misc = tcase_create("miscellaneous tests");
@@ -2223,4 +2269,6 @@ make_miscellaneous_test_case(Suite *s) {
       tc_misc, test_misc_ext_param_entity_in_entity_value_issue_1577);
   tcase_add_test__ifdef_xml_dtd(
       tc_misc, test_misc_ext_param_entity_single_lt_issue_1577);
+  tcase_add_test__ifdef_xml_dtd(
+      tc_misc, test_misc_ext_param_entity_odd_utf16le_xml_decl_issue_1577);
 }
