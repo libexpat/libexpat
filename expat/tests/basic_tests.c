@@ -7845,6 +7845,25 @@ START_TEST(test_varying_buffer_fills) {
 }
 END_TEST
 
+// Idea by Redele Milán
+START_TEST(test_suspend_from_outside_handlers) {
+  // Speed up the test, chunk size should not matter here
+  if (g_chunkSize != 0)
+    return;
+
+  const char *const start = "<a><b c='"; // the last tag is not finished
+  XML_Parser parser = XML_ParserCreate(NULL);
+  assert_true(XML_Parse64(parser, start, strlen(start), /*isFinal=*/XML_FALSE)
+              == XML_STATUS_OK);
+  assert_true(XML_GetBuffer(parser, 5000) != NULL);
+  assert_true(XML_StopParser(parser, /*resumable=*/XML_TRUE)
+              == XML_STATUS_ERROR); // call documented as forbidden
+  assert_true(XML_GetErrorCode(parser) == XML_ERROR_NOT_STARTED);
+  XML_ResumeParser(parser); // crashed in `XmlUpdatePosition` with ASan before
+  XML_ParserFree(parser);
+}
+END_TEST
+
 START_TEST(test_empty_ext_param_entity_in_value) {
   const char *text = "<!DOCTYPE r SYSTEM \"ext.dtd\"><r/>";
   ExtOption options[] = {
@@ -8163,4 +8182,5 @@ make_basic_test_case(Suite *s) {
   tcase_add_test(tc_basic, test_eventptr_after_initial_error_parse);
   tcase_add_test(tc_basic, test_bypass_heuristic_when_close_to_bufsize);
   tcase_add_test(tc_basic, test_varying_buffer_fills);
+  tcase_add_test(tc_basic, test_suspend_from_outside_handlers);
 }
