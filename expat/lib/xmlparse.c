@@ -3031,6 +3031,12 @@ enum XML_Status XMLCALL
 XML_StopParser(XML_Parser parser, XML_Bool resumable) {
   if (parser == NULL)
     return XML_STATUS_ERROR;
+
+  if (! isCalledFromInsideHandler(parser) && resumable) {
+    parser->m_errorCode = XML_ERROR_NOT_STARTED;
+    return XML_STATUS_ERROR;
+  }
+
   switch (parser->m_parsingStatus.parsing) {
   case XML_INITIALIZED:
     parser->m_errorCode = XML_ERROR_NOT_STARTED;
