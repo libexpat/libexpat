@@ -4516,42 +4516,58 @@ END_TEST
 START_TEST(test_external_entity_values) {
   const char *text = "<!DOCTYPE doc SYSTEM '004-1.ent'>\n"
                      "<doc></doc>\n";
-  ExtFaults data_004_2[] = {
-      {"<!ATTLIST doc a1 CDATA 'value'>", NULL, NULL, XML_ERROR_NONE},
-      {"<!ATTLIST $doc a1 CDATA 'value'>", "Invalid token not faulted", NULL,
-       XML_ERROR_INVALID_TOKEN},
-      {"'wombat", "Unterminated string not faulted", NULL,
-       XML_ERROR_UNCLOSED_TOKEN},
-      {"\xe2\x82", "Partial UTF-8 character not faulted", NULL,
-       XML_ERROR_PARTIAL_CHAR},
-      {"<?xml version='1.0' encoding='utf-8'?>\n", NULL, NULL, XML_ERROR_NONE},
-      {"<?xml?>", "Malformed XML declaration not faulted", NULL,
-       XML_ERROR_XML_DECL},
-      {/* UTF-8 BOM */
-       "\xEF\xBB\xBF<!ATTLIST doc a1 CDATA 'value'>", NULL, NULL,
-       XML_ERROR_NONE},
-      {"<?xml version='1.0' encoding='utf-8'?>\n$",
-       "Invalid token after text declaration not faulted", NULL,
-       XML_ERROR_INVALID_TOKEN},
-      {"<?xml version='1.0' encoding='utf-8'?>\n'wombat",
-       "Unterminated string after text decl not faulted", NULL,
-       XML_ERROR_UNCLOSED_TOKEN},
-      {"<?xml version='1.0' encoding='utf-8'?>\n\xe2\x82",
-       "Partial UTF-8 character after text decl not faulted", NULL,
-       XML_ERROR_PARTIAL_CHAR},
-      {"%e1;", "Recursive parameter entity not faulted", NULL,
-       XML_ERROR_RECURSIVE_ENTITY_REF},
-      {NULL, NULL, NULL, XML_ERROR_NONE}};
+  const ExtValueFaults data_004_2[]
+      = {{"<!ATTLIST doc a1 CDATA 'value'>", NULL, XML_ERROR_NONE,
+          XML_ERROR_NONE, 0},
+         {"<!ATTLIST $doc a1 CDATA 'value'>", "Invalid token not faulted",
+          XML_ERROR_NONE, XML_ERROR_INVALID_TOKEN, 0},
+         {"'wombat", "Unterminated string not faulted", XML_ERROR_NONE,
+          XML_ERROR_UNCLOSED_TOKEN, 0},
+         {"<!ATTLIST \x01"
+          "doc a1 CDATA 'value'>",
+          "Invalid token not faulted", XML_ERROR_INVALID_TOKEN,
+          XML_ERROR_INVALID_TOKEN, 0},
+         {"%wombat", "Unterminated parameter entity ref not faulted",
+          XML_ERROR_UNCLOSED_TOKEN, XML_ERROR_UNCLOSED_TOKEN, 0},
+         {"\xe2\x82", "Partial UTF-8 character not faulted",
+          XML_ERROR_PARTIAL_CHAR, XML_ERROR_PARTIAL_CHAR, 0},
+         {"<?xml version='1.0' encoding='utf-8'?>\n", NULL, XML_ERROR_NONE,
+          XML_ERROR_NONE, 0},
+         {"<?xml?>", "Malformed XML declaration not faulted",
+          XML_ERROR_XML_DECL, XML_ERROR_TEXT_DECL, 0},
+         {/* UTF-8 BOM */
+          "\xEF\xBB\xBF<!ATTLIST doc a1 CDATA 'value'>", NULL, XML_ERROR_NONE,
+          XML_ERROR_NONE, 0},
+         {"<?xml version='1.0' encoding='utf-8'?>\n$",
+          "Invalid token after text declaration not faulted", XML_ERROR_NONE,
+          XML_ERROR_INVALID_TOKEN, 0},
+         {"<?xml version='1.0' encoding='utf-8'?>\n'wombat",
+          "Unterminated string after text decl not faulted", XML_ERROR_NONE,
+          XML_ERROR_UNCLOSED_TOKEN, 0},
+         {"<?xml version='1.0' encoding='utf-8'?>\n\x01",
+          "Invalid token after text declaration not faulted",
+          XML_ERROR_INVALID_TOKEN, XML_ERROR_INVALID_TOKEN, 0},
+         {"<?xml version='1.0' encoding='utf-8'?>\n%wombat",
+          "Unterminated parameter entity ref after text decl not faulted",
+          XML_ERROR_UNCLOSED_TOKEN, XML_ERROR_UNCLOSED_TOKEN, 0},
+         {"<?xml version='1.0' encoding='utf-8'?>\n\xe2\x82",
+          "Partial UTF-8 character after text decl not faulted",
+          XML_ERROR_PARTIAL_CHAR, XML_ERROR_PARTIAL_CHAR, 0},
+         {"%e1;", "Recursive parameter entity not faulted",
+          XML_ERROR_RECURSIVE_ENTITY_REF, XML_ERROR_RECURSIVE_ENTITY_REF, 0},
+         {NULL, NULL, XML_ERROR_NONE, XML_ERROR_NONE, 0}};
   int i;
 
-  for (i = 0; data_004_2[i].parse_text != NULL; i++) {
-    set_subtest("%s", data_004_2[i].parse_text);
+  for (i = 0; data_004_2[i].parseText != NULL; i++) {
+    ExtValueFaults fault = data_004_2[i];
+    set_subtest("%s", fault.parseText);
     XML_SetParamEntityParsing(g_parser, XML_PARAM_ENTITY_PARSING_ALWAYS);
     XML_SetExternalEntityRefHandler(g_parser, external_entity_valuer);
-    XML_SetUserData(g_parser, &data_004_2[i]);
+    XML_SetUserData(g_parser, &fault);
     if (XML_Parse_SINGLE_BYTES(g_parser, text, (int)strlen(text), XML_TRUE)
         == XML_STATUS_ERROR)
       xml_failure(g_parser);
+    assert_true(fault.callCount == 2);
     XML_ParserReset(g_parser, NULL);
   }
 }
