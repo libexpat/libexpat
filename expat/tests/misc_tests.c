@@ -27,6 +27,8 @@
    Copyright (c) 2026      Junki Lee <junkilee80@gmail.com>
    Copyright (c) 2026      Pu Cheng <geekshampoo@qq.com>
    Copyright (c) 2026      Basheer Al-Jarrah <basheermazari4@gmail.com>
+   Copyright (c) 2026      Andre Devay <andretorresdg@alumni.usp.br>
+   Copyright (c) 2026      Cameron Sparks <cam@sparksd.net>
    Licensed under the MIT license:
 
    Permission is  hereby granted,  free of charge,  to any  person obtaining
@@ -245,7 +247,7 @@ START_TEST(test_misc_version) {
   if (! versions_equal(&read_version, &parsed_version))
     fail("Version mismatch");
 
-  if (xcscmp(version_text, XCS("expat_2.11.0"))
+  if (xcscmp(version_text, XCS("expat_2.12.0"))
       != 0) /* needs bump on releases */
     fail("XML_*_VERSION in expat.h out of sync?\n");
 }

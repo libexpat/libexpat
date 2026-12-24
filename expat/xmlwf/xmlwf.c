@@ -24,6 +24,8 @@
    Copyright (c) 2026      Nick Begg <nick@stunttruck.net>
    Copyright (c) 2026      Kartik Kenchi <netliomax25@gmail.com>
    Copyright (c) 2026      Huang Wenbin <huangwenbin@kylinos.cn>
+   Copyright (c) 2026      Ryan VanderMeulen <rvandermeulen@mozilla.com>
+   Copyright (c) 2026      Su ShengWen <ad565198ad56519867@gmail.com>
    Licensed under the MIT license:
 
    Permission is  hereby granted,  free of charge,  to any  person obtaining

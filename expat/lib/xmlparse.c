@@ -1,4 +1,4 @@
-/* 643e4d909658296100c7d226d5c26bf60bf9d6377fb83d7b5415d7193809f8f7 (2.11.0+)
+/* 2271cc45bbd72e34943f405560c98338a3bd4fbf32a7acfbf5081c2c05132e50 (2.12.0+)
                             __  __            _
                          ___\ \/ /_ __   __ _| |_
                         / _ \\  /| '_ \ / _` | __|
@@ -17,7 +17,7 @@
    Copyright (c) 2016      Gaurav <g.gupta@samsung.com>
    Copyright (c) 2016      Thomas Beutlich <tc@tbeu.de>
    Copyright (c) 2016      Gustavo Grieco <gustavo.grieco@imag.fr>
-   Copyright (c) 2016      Pascal Cuoq <cuoq@trust-in-soft.com>
+   Copyright (c) 2016-2026 Pascal Cuoq <cuoq@trust-in-soft.com>
    Copyright (c) 2016      Ed Schouten <ed@nuxi.nl>
    Copyright (c) 2017-2022 Rhodri James <rhodri@wildebeest.org.uk>
    Copyright (c) 2017      Václav Slavík <vaclav@slavik.io>
@@ -60,6 +60,13 @@
    Copyright (c) 2026      Junki Lee <junkilee80@gmail.com>
    Copyright (c) 2026      Shani Yosef <shani.yosef@echo.ai>
    Copyright (c) 2026      Pu Cheng <geekshampoo@qq.com>
+   Copyright (c) 2026      Cameron Sparks <cam@sparksd.net>
+   Copyright (c) 2026      Nurullah Özatak <ozataknurullah@gmail.com>
+   Copyright (c) 2026      Ryan VanderMeulen <rvandermeulen@mozilla.com>
+   Copyright (c) 2026      Thalha Ahmed <sheikthalah035@gmail.com>
+   Copyright (c) 2026      Augustya Singh <officialaugwork@gmail.com>
+   Copyright (c) 2026      Julio Iglesia <julioiglesia1506@gmail.com>
+   Copyright (c) 2026      Oswaldo Alejandro Enciso <enciso573@gmail.com>
    Licensed under the MIT license:
 
    Permission is  hereby granted,  free of charge,  to any  person obtaining
