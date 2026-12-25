@@ -1022,6 +1022,8 @@ export(
         expat
     FILE
         cmake/expat-targets.cmake  # not going to be installed
+    NAMESPACE
+        expat::
 )
 expat_install(
     FILES
