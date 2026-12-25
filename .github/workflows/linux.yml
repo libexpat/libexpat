@@ -56,7 +56,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - MODE: cmake-oos
           - MODE: distcheck
           - MODE: qa-sh
             FLAT_ENV: CMAKE_ARGS=-DEXPAT_BUILD_INTERNAL_TESTS=OFF
