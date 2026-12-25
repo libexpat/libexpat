@@ -1528,11 +1528,12 @@ initScan(const ENCODING *const *encodingTable, const INIT_ENCODING *enc,
      pass for UTF-16LE.  `UTF-16` names no byte order, and without a byte order
      mark it is read as big-endian here; the initial bytes do not change that.
 
-     This is about the document entity only.  External text entities keep the
-     per-case rules below, unchanged: for a text entity the encoding argument
-     of `XML_ExternalEntityParserCreate` still loses to the initial bytes in
-     some cases and still wins in others, exactly as before, and making it
-     authoritative there is a separate change.
+     This is about the document entity only.  External parsed entities keep
+     the per-case rules below, unchanged: their encoding can come from the
+     text declaration, so the argument of `XML_ExternalEntityParserCreate`
+     still loses to the initial bytes in some cases and still wins in others,
+     exactly as before, and making it authoritative there is a separate
+     change.
      See https://github.com/libexpat/libexpat/issues/1574
   */
   const bool explicitEncodingRequestedByUser
