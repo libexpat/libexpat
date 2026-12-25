@@ -52,21 +52,21 @@ pkgconfigdir = $(libdir)/pkgconfig
 
 
 nodist_cmake_DATA = \
-    cmake/autotools/expat.cmake \
+    cmake/autotools/expat-targets.cmake \
     cmake/autotools/expat-config-version.cmake \
-    cmake/autotools/expat-noconfig.cmake \
+    cmake/autotools/expat-targets-noconfig.cmake \
     cmake/expat-config.cmake
 
 cmakedir = $(libdir)/cmake/expat-@PACKAGE_VERSION@
 
 
 _EXTRA_DIST_CMAKE = \
-    cmake/autotools/expat__linux.cmake.in \
-    cmake/autotools/expat__macos.cmake.in \
-    cmake/autotools/expat__windows.cmake.in \
-    cmake/autotools/expat-noconfig__linux.cmake.in \
-    cmake/autotools/expat-noconfig__macos.cmake.in \
-    cmake/autotools/expat-noconfig__windows.cmake.in \
+    cmake/autotools/expat-targets__linux.cmake.in \
+    cmake/autotools/expat-targets__macos.cmake.in \
+    cmake/autotools/expat-targets__windows.cmake.in \
+    cmake/autotools/expat-targets-noconfig__linux.cmake.in \
+    cmake/autotools/expat-targets-noconfig__macos.cmake.in \
+    cmake/autotools/expat-targets-noconfig__windows.cmake.in \
     cmake/autotools/expat-package-init.cmake \
     cmake/mingw-toolchain-win32.cmake \
     cmake/mingw-toolchain-win64.cmake \
