@@ -1997,6 +1997,43 @@ START_TEST(test_misc_nested_element_false_positive) {
 }
 END_TEST
 
+START_TEST(test_misc_param_entity_percent_only_issue_1578) {
+  const char *const text = "<!DOCTYPE doc SYSTEM 'doc.dtd'>\n"
+                           "<doc>&abc;</doc>";
+  const char *const dtds[] = {
+      // With space between % and the parameter entity name
+      "<!ENTITY % percent '&#x25;'>\n"
+      "<!ENTITY %percent; def 'ghi'>\n"
+      "<!ENTITY abc '%def;'>\n",
+      // Without space between % and the parameter entity name
+      "<!ENTITY % percent '&#x25;'>\n"
+      "<!ENTITY %percent;def 'ghi'>\n"
+      "<!ENTITY abc '%def;'>\n",
+  };
+
+  for (size_t i = 0; i < sizeof(dtds) / sizeof(dtds[0]); i++) {
+    set_subtest("%s", dtds[i]);
+    CharData storage;
+    CharData_Init(&storage);
+    ExtTest testData = {dtds[i], NULL, &storage};
+
+    XML_Parser parser = XML_ParserCreate(NULL);
+    assert_true(parser != NULL);
+    XML_SetUserData(parser, &testData);
+    XML_SetParamEntityParsing(parser, XML_PARAM_ENTITY_PARSING_ALWAYS);
+    XML_SetExternalEntityRefHandler(parser, external_entity_loader);
+    XML_SetCharacterDataHandler(parser, ext_accumulate_characters);
+
+    if (XML_Parse64_SINGLE_BYTES(parser, text, strlen(text), XML_TRUE)
+        != XML_STATUS_OK)
+      xml_failure(parser);
+    CharData_CheckXMLChars(&storage, XCS("ghi"));
+
+    XML_ParserFree(parser);
+  }
+}
+END_TEST
+
 void
 make_miscellaneous_test_case(Suite *s) {
   TCase *tc_misc = tcase_create("miscellaneous tests");
@@ -2059,4 +2096,6 @@ make_miscellaneous_test_case(Suite *s) {
   tcase_add_test(tc_misc, test_misc_shared_dtd_robustness_linear);
   tcase_add_test(tc_misc, test_misc_shared_dtd_robustness_tree);
   tcase_add_test(tc_misc, test_misc_nested_element_false_positive);
+  tcase_add_test__ifdef_xml_dtd(tc_misc,
+                                test_misc_param_entity_percent_only_issue_1578);
 }
