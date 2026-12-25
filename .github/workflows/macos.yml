@@ -53,7 +53,6 @@ jobs:
       matrix:
         os: [macos-15, macos-26]
         include:
-          - MODE: cmake-oos
           - MODE: distcheck
           - MODE: qa-sh
             FLAT_ENV: CC=clang CXX=clang++ LD=clang++ QA_SANITIZER=address
