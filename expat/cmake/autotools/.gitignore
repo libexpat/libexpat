@@ -1,3 +1,3 @@
-/expat.cmake
+/expat-targets.cmake
 /expat-config-version.cmake
-/expat-noconfig.cmake
+/expat-targets-noconfig.cmake

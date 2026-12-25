@@ -1022,6 +1022,8 @@ export(
         expat
     FILE
         cmake/expat-targets.cmake  # not going to be installed
+    NAMESPACE
+        expat::
 )
 expat_install(
     FILES
@@ -1033,6 +1035,8 @@ expat_install(
 expat_install(
     EXPORT
         expat
+    FILE
+        expat-targets.cmake
     DESTINATION
         ${CMAKE_INSTALL_LIBDIR}/cmake/expat-${PROJECT_VERSION}/
     NAMESPACE
