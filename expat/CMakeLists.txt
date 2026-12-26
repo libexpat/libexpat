@@ -675,6 +675,11 @@ if(EXPAT_BUILD_TOOLS)
         target_link_options(xmlwf PRIVATE -municode)
     endif()
 
+    if(CMAKE_SIZEOF_VOID_P LESS 64 AND NOT MSVC)
+        # https://sourceware.org/glibc/manual/latest/html_node/Feature-Test-Macros.html#index-_005fFILE_005fOFFSET_005fBITS
+        target_compile_definitions(xmlwf PRIVATE _FILE_OFFSET_BITS=64)
+    endif()
+
     add_executable(gennmtab gennmtab/gennmtab.c)
     set_property(TARGET gennmtab PROPERTY RUNTIME_OUTPUT_DIRECTORY gennmtab)
 
