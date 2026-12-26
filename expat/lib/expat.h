@@ -262,8 +262,11 @@ typedef struct {
 
 /* Constructs a new parser; encoding is the encoding specified by the
    external protocol or NULL if there is none specified.
-   A UTF-8 or UTF-16 byte order mark or an initial UTF-16 byte pattern
-   in the document can take precedence over a specified built-in encoding.
+   A UTF-8 or UTF-16 byte order mark in the document takes precedence over a
+   specified built-in encoding.  Without a byte order mark, a specified
+   encoding that fixes a byte order, such as "UTF-16BE", is used as given;
+   "UTF-16" fixes no byte order, so its byte order is taken from an initial
+   UTF-16 byte pattern in the document, as it is when no encoding is given.
 */
 XMLPARSEAPI(XML_Parser)
 XML_ParserCreate(const XML_Char *encoding);

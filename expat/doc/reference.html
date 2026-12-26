@@ -1524,8 +1524,11 @@ XML_ParserCreate(const XML_Char *encoding);
           Construct a new parser. If encoding is non-<code>NULL</code>, it specifies a
           character encoding to use for the document. This overrides the document
           encoding declaration. When a built-in encoding is specified, a UTF-8 or UTF-16
-          byte order mark (BOM) or an initial UTF-16 byte pattern in the document can
-          take precedence over it. There are six built-in encodings:
+          byte order mark (BOM) in the document takes precedence over it. Without a BOM,
+          an encoding that fixes a byte order, such as <code>UTF-16BE</code>, is used as
+          given; <code>UTF-16</code> fixes no byte order, so its byte order is taken from
+          an initial UTF-16 byte pattern in the document, as it is when no encoding is
+          specified. There are six built-in encodings:
         </p>
 
         <ul>
@@ -1549,7 +1552,10 @@ XML_ParserCreate(const XML_Char *encoding);
         </ul>
 
         <p>
-          Any other value will invoke a call to the UnknownEncodingHandler.
+          Any other value will invoke a call to the UnknownEncodingHandler. The encoding
+          that handler provides is used as given: neither a byte order mark nor an
+          initial UTF-16 byte pattern takes precedence over it, so a document that begins
+          with either is read as data and will usually fail to parse.
         </p>
       </div>
 
