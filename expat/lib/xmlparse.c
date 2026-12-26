@@ -2811,13 +2811,22 @@ XML_ParseBuffer64(XML_Parser parser, size_t len, XML_Bool isFinal) {
   case XML_FINISHED:
     parser->m_errorCode = XML_ERROR_FINISHED;
     return XML_STATUS_ERROR;
-  case XML_INITIALIZED:
-    /* Has someone called XML_GetBuffer successfully before? */
-    if (! parser->m_bufferPtr) {
-      parser->m_errorCode = XML_ERROR_NO_BUFFER;
-      return XML_STATUS_ERROR;
-    }
+  default:;
+  }
 
+  /* Has someone called XML_GetBuffer successfully before? */
+  if (! parser->m_bufferPtr) {
+    parser->m_errorCode = XML_ERROR_NO_BUFFER;
+    return XML_STATUS_ERROR;
+  }
+
+  if (len
+      > (size_t)EXPAT_SAFE_PTR_DIFF(parser->m_bufferLim, parser->m_bufferEnd)) {
+    parser->m_errorCode = XML_ERROR_INVALID_ARGUMENT;
+    return XML_STATUS_ERROR;
+  }
+
+  if (parser->m_parsingStatus.parsing == XML_INITIALIZED) {
     if (isAnyParserSharingTheDtdBusy(parser)) {
       parser->m_errorCode = XML_ERROR_NOT_SAFE_TO_START;
       return XML_STATUS_ERROR;
@@ -2827,15 +2836,8 @@ XML_ParseBuffer64(XML_Parser parser, size_t len, XML_Bool isFinal) {
       parser->m_errorCode = XML_ERROR_NO_MEMORY;
       return XML_STATUS_ERROR;
     }
-    EXPAT_FALLTHROUGH;
-  default:
-    parser->m_parsingStatus.parsing = XML_PARSING;
-  }
 
-  if (len
-      > (size_t)EXPAT_SAFE_PTR_DIFF(parser->m_bufferLim, parser->m_bufferEnd)) {
-    parser->m_errorCode = XML_ERROR_INVALID_ARGUMENT;
-    return XML_STATUS_ERROR;
+    parser->m_parsingStatus.parsing = XML_PARSING;
   }
 
   // Detect and avoid integer overflow
