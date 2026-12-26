@@ -39,6 +39,7 @@ __  __            _
 #include "expat.h"
 #include "internal.h" // for e.g. EXPAT_ALLOC_TRACKER_ACTIVATION_THRESHOLD_DEFAULT
 
+#include <float.h>
 #include <math.h>
 #include <stdbool.h>
 
@@ -805,6 +806,191 @@ START_TEST(test_props_setter_error_invalid_value) {
 }
 END_TEST
 
+START_TEST(test_props_setter_double_invalid_sub_one_and_extremes) {
+  // The test is not doing any parsing, so a single run
+  // (with `g_chunkSize == 0`) is enough
+  if (g_chunkSize != 0)
+    return;
+
+#if XML_GE == 1
+  const enum XML_Parser_Property keys[] = {
+      XML_PROP_ALLOC_TRACKER_MAXIMUM_AMPLIFICATION,
+      XML_PROP_BILLION_LAUGHS_MAXIMUM_AMPLIFICATION,
+  };
+
+  // Exact binary IEEE-754 doubles (safe against 32-bit x87 extended precision):
+  // - `justBelowOne` is strictly < 1.0 yet rounds up to 1.0f when narrowed
+  //   to `float`.
+  // - `-DBL_MAX` and `-aboveFltMax` lie outside `float` range.
+  const double initialValue = 42.5;
+  const double sentinelValue = 123.5;
+  const double justBelowOne = 1.0 - (double)FLT_EPSILON * 0.125;
+  const double aboveFltMax = (double)FLT_MAX * 2.0;
+
+  assert_true(justBelowOne < 1.0);
+  assert_true((float)justBelowOne == 1.0f);
+  assert_true(aboveFltMax > (double)FLT_MAX);
+  assert_true(aboveFltMax < HUGE_VAL);
+
+  const double invalidValues[] = {
+      (double)NAN,
+      -DBL_MAX,
+      -aboveFltMax,
+      justBelowOne,
+  };
+
+  XML_Parser parser = XML_ParserCreate(NULL);
+  assert_true(parser != NULL);
+
+  for (size_t k = 0; k < sizeof(keys) / sizeof(keys[0]); k++) {
+    const enum XML_Parser_Property key = keys[k];
+
+    assert_true(XML_SetPropertyDouble(parser, key, initialValue)
+                == XML_PROP_ERROR_NONE);
+
+    // Invalid values must be rejected without modifying the stored property
+    for (size_t i = 0; i < sizeof(invalidValues) / sizeof(invalidValues[0]);
+         i++) {
+      set_subtest("invalid property %d, case %lu", (int)key, (unsigned long)i);
+      assert_true(XML_SetPropertyDouble(parser, key, invalidValues[i])
+                  == XML_PROP_ERROR_INVALID_VALUE);
+
+      double actual = sentinelValue;
+      assert_true(XML_GetPropertyDouble(parser, key, &actual)
+                  == XML_PROP_ERROR_NONE);
+      assert_true(actual == initialValue);
+    }
+  }
+
+  // Non-root subparsers must cleanly reject out-of-float-range values with
+  // XML_PROP_ERROR_PARSER_NOT_ROOT
+  const XML_Char *const contexts[] = {
+      XCS(""),
+#  if defined(XML_DTD)
+      NULL,
+#  endif
+  };
+  const double outOfFloatRange[] = {-DBL_MAX, DBL_MAX};
+
+  for (size_t c = 0; c < sizeof(contexts) / sizeof(contexts[0]); c++) {
+    XML_Parser subParser
+        = XML_ExternalEntityParserCreate(parser, contexts[c], NULL);
+    assert_true(subParser != NULL);
+
+    for (size_t k = 0; k < sizeof(keys) / sizeof(keys[0]); k++) {
+      for (size_t v = 0;
+           v < sizeof(outOfFloatRange) / sizeof(outOfFloatRange[0]); v++) {
+        set_subtest("subparser context %s, property %d, case %lu",
+                    contexts[c] ? "\"\"" : "NULL", (int)keys[k],
+                    (unsigned long)v);
+        assert_true(
+            XML_SetPropertyDouble(subParser, keys[k], outOfFloatRange[v])
+            == XML_PROP_ERROR_PARSER_NOT_ROOT);
+      }
+    }
+
+    XML_ParserFree(subParser);
+  }
+
+  XML_ParserFree(parser);
+#endif
+}
+END_TEST
+
+START_TEST(test_props_setter_double_finite_range_and_precision) {
+  // The test is not doing any parsing, so a single run
+  // (with `g_chunkSize == 0`) is enough
+  if (g_chunkSize != 0)
+    return;
+
+#if XML_GE == 1
+  const enum XML_Parser_Property keys[] = {
+      XML_PROP_ALLOC_TRACKER_MAXIMUM_AMPLIFICATION,
+      XML_PROP_BILLION_LAUGHS_MAXIMUM_AMPLIFICATION,
+  };
+
+  // Exact binary IEEE-754 doubles (safe against 32-bit x87 extended precision):
+  // - `justAboveOne` is strictly > 1.0 yet truncates to 1.0f in `float`.
+  // - `aboveFltMax` and `DBL_MAX` exceed `FLT_MAX`, where narrowing to `float`
+  //   would invoke C99 UB (outside Annex F) or overflow to +INFINITY.
+  const double sentinelValue = 123.5;
+  const double justAboveOne = 1.0 + (double)FLT_EPSILON * 0.25;
+  const double aboveFltMax = (double)FLT_MAX * 2.0;
+
+  assert_true(justAboveOne > 1.0);
+  assert_true((float)justAboveOne == 1.0f);
+  assert_true(aboveFltMax > (double)FLT_MAX);
+  assert_true(aboveFltMax < HUGE_VAL);
+
+  const double validFiniteValues[] = {
+      justAboveOne,
+      (double)FLT_MAX,
+      aboveFltMax,
+      DBL_MAX,
+  };
+
+  XML_Parser parser = XML_ParserCreate(NULL);
+  assert_true(parser != NULL);
+
+  for (size_t k = 0; k < sizeof(keys) / sizeof(keys[0]); k++) {
+    const enum XML_Parser_Property key = keys[k];
+
+    for (size_t i = 0;
+         i < sizeof(validFiniteValues) / sizeof(validFiniteValues[0]); i++) {
+      set_subtest("valid property %d, case %lu", (int)key, (unsigned long)i);
+      const double expected = validFiniteValues[i];
+      assert_true(XML_SetPropertyDouble(parser, key, expected)
+                  == XML_PROP_ERROR_NONE);
+
+      double actual = sentinelValue;
+      assert_true(XML_GetPropertyDouble(parser, key, &actual)
+                  == XML_PROP_ERROR_NONE);
+      assert_true(actual == expected);
+      assert_true(actual < HUGE_VAL);
+      assert_true(actual > 1.0);
+    }
+  }
+
+  XML_ParserFree(parser);
+#endif
+}
+END_TEST
+
+START_TEST(test_props_setter_double_alloc_tracker_finite_vs_infinity) {
+  // The test is not doing any parsing, so a single run
+  // (with `g_chunkSize == 0`) is enough
+  if (g_chunkSize != 0)
+    return;
+
+#if XML_GE == 1
+  // Finite limits > FLT_MAX (such as DBL_MAX) must NOT overflow to +INFINITY
+  // and bypass allocation-tracker enforcement when countBytesDirect == 0.
+  XML_Parser parser = XML_ParserCreate(NULL);
+  assert_true(parser != NULL);
+
+  assert_true(XML_SetPropertyUInt64(
+                  parser, XML_PROP_ALLOC_TRACKER_ACTIVATION_THRESHOLD, 0)
+              == XML_PROP_ERROR_NONE);
+  assert_true(XML_SetPropertyDouble(
+                  parser, XML_PROP_ALLOC_TRACKER_MAXIMUM_AMPLIFICATION, DBL_MAX)
+              == XML_PROP_ERROR_NONE);
+
+  // With countBytesDirect == 0, amplification is +INFINITY, which strictly
+  // exceeds finite DBL_MAX and must block the allocation.
+  assert_true(XML_SetEncoding(parser, XCS("UTF-8")) == XML_STATUS_ERROR);
+
+  // Explicit +INFINITY (HUGE_VAL) disables the limit and permits allocation.
+  assert_true(
+      XML_SetPropertyDouble(
+          parser, XML_PROP_ALLOC_TRACKER_MAXIMUM_AMPLIFICATION, HUGE_VAL)
+      == XML_PROP_ERROR_NONE);
+  assert_true(XML_SetEncoding(parser, XCS("UTF-8")) == XML_STATUS_OK);
+
+  XML_ParserFree(parser);
+#endif
+}
+END_TEST
+
 void
 make_props_test_case(Suite *s) {
   TCase *const tc_props = tcase_create("properties tests");
@@ -823,4 +1009,9 @@ make_props_test_case(Suite *s) {
   tcase_add_test(tc_props, test_props_setter_error_invalid_key);
   tcase_add_test(tc_props, test_props_setter_error_invalid_type);
   tcase_add_test(tc_props, test_props_setter_error_invalid_value);
+  tcase_add_test(tc_props,
+                 test_props_setter_double_invalid_sub_one_and_extremes);
+  tcase_add_test(tc_props, test_props_setter_double_finite_range_and_precision);
+  tcase_add_test(tc_props,
+                 test_props_setter_double_alloc_tracker_finite_vs_infinity);
 }
