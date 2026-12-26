@@ -513,9 +513,9 @@ START_TEST(test_misc_protocol_encoding_beats_utf16_detection_issue_1574) {
   CharData_Init(&storage);
   XML_SetUserData(parser, &storage);
   XML_SetCharacterDataHandler(parser, accumulate_characters);
-  assert_true(XML_Parse64_SINGLE_BYTES(parser, utf16le, sizeof(utf16le) - 1,
-                                       XML_TRUE)
-              == XML_STATUS_OK);
+  assert_true(
+      XML_Parse64_SINGLE_BYTES(parser, utf16le, sizeof(utf16le) - 1, XML_TRUE)
+      == XML_STATUS_OK);
   CharData_CheckXMLChars(&storage, emoji);
   XML_ParserFree(parser);
 }
@@ -625,9 +625,9 @@ processUtf16leEntityWithArgument(XML_Parser parser, const XML_Char *context,
   XML_SetUserData(subParser, probe);
   XML_SetCharacterDataHandler(subParser, miscEntityCharacterData);
   XML_SetStartElementHandler(subParser, miscEntityStartElement);
-  assert_true(XML_Parse64_SINGLE_BYTES(subParser, entity, sizeof(entity) - 1,
-                                       XML_TRUE)
-              == XML_STATUS_OK);
+  assert_true(
+      XML_Parse64_SINGLE_BYTES(subParser, entity, sizeof(entity) - 1, XML_TRUE)
+      == XML_STATUS_OK);
   assert_true(XML_GetErrorCode(subParser) == XML_ERROR_NONE);
   XML_ParserFree(subParser);
 
