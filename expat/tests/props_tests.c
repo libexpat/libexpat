@@ -199,6 +199,117 @@ START_TEST(test_props_getter_error_parser_null) {
 }
 END_TEST
 
+START_TEST(test_props_getter_error_parser_not_root) {
+  // The test is not doing any parsing, so a single run
+  // (with `g_chunkSize == 0`) is enough
+  if (g_chunkSize != 0)
+    return;
+
+  struct TestCase {
+    enum XML_Parser_Property key;
+    enum ExpectedType expectedType;
+    bool needsRootParser;
+  };
+
+  struct TestCase cases[] = {
+#if XML_GE == 1
+      {XML_PROP_ALLOC_TRACKER_ACTIVATION_THRESHOLD, TYPE_UINT64, true},
+      {XML_PROP_ALLOC_TRACKER_MAXIMUM_AMPLIFICATION, TYPE_DOUBLE, true},
+      {XML_PROP_BILLION_LAUGHS_ACTIVATION_THRESHOLD, TYPE_UINT64, true},
+      {XML_PROP_BILLION_LAUGHS_MAXIMUM_AMPLIFICATION, TYPE_DOUBLE, true},
+#endif
+      {XML_PROP_REPARSE_DEFERRAL_ENABLED, TYPE_BOOL, false},
+  };
+
+  const XML_Char *const contexts[] = {
+      XCS(""),
+#if defined(XML_DTD)
+      NULL,
+#endif
+  };
+
+  XML_Parser parser = XML_ParserCreate(NULL);
+  assert_true(parser != NULL);
+
+  for (size_t c = 0; c < sizeof(contexts) / sizeof(contexts[0]); c++) {
+    XML_Parser subParser
+        = XML_ExternalEntityParserCreate(parser, contexts[c], NULL);
+    assert_true(subParser != NULL);
+
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+      struct TestCase *const testCase = cases + i;
+      set_subtest("context %s, property %d", contexts[c] ? "\"\"" : "NULL",
+                  (int)testCase->key);
+
+      const enum XML_Prop_Error expected
+          = (testCase->needsRootParser ? XML_PROP_ERROR_PARSER_NOT_ROOT
+                                       : XML_PROP_ERROR_NONE);
+
+      enum XML_Prop_Error actual
+          = XML_PROP_ERROR_INVALID_TYPE; // i.e. some value unequal to
+                                         // `expected` above
+      assert_true(actual != expected);   // self-test
+
+      switch (testCase->expectedType) {
+      case TYPE_BOOL: {
+#if defined(XML_TESTING)
+        const XML_Bool expectedBool = g_reparseDeferralEnabledDefault;
+#else
+        const XML_Bool expectedBool = XML_TRUE;
+#endif
+        const XML_Bool sentinelBool
+            = (expectedBool == XML_TRUE) ? XML_FALSE : XML_TRUE;
+        XML_Bool valueBool = sentinelBool;
+        actual = XML_GetPropertyBool(subParser, testCase->key, &valueBool);
+        assert_true(actual == expected);
+        assert_true(
+            valueBool
+            == (testCase->needsRootParser ? sentinelBool : expectedBool));
+        break;
+      }
+      case TYPE_DOUBLE: {
+        const double sentinelDouble = 123.5;
+        double valueDouble = sentinelDouble;
+        actual = XML_GetPropertyDouble(subParser, testCase->key, &valueDouble);
+        assert_true(actual == expected);
+        if (testCase->needsRootParser)
+          assert_true(valueDouble == sentinelDouble);
+        break;
+      }
+      case TYPE_UINT64: {
+        const uint64_t sentinelUInt64 = 123;
+        uint64_t valueUInt64 = sentinelUInt64;
+        actual = XML_GetPropertyUInt64(subParser, testCase->key, &valueUInt64);
+        assert_true(actual == expected);
+        if (testCase->needsRootParser)
+          assert_true(valueUInt64 == sentinelUInt64);
+        break;
+      }
+      default:
+        fail("unsupported type");
+      }
+    }
+
+    // Wrong-type queries on a subparser must still report INVALID_TYPE
+    const double sentinelDouble = 123.5;
+    double dummyDouble = sentinelDouble;
+    uint64_t dummyUInt64 = 123;
+    assert_true(XML_GetPropertyDouble(
+                    subParser, XML_PROP_REPARSE_DEFERRAL_ENABLED, &dummyDouble)
+                == XML_PROP_ERROR_INVALID_TYPE);
+    assert_true(dummyDouble == sentinelDouble);
+    assert_true(XML_GetPropertyUInt64(
+                    subParser, XML_PROP_REPARSE_DEFERRAL_ENABLED, &dummyUInt64)
+                == XML_PROP_ERROR_INVALID_TYPE);
+    assert_true(dummyUInt64 == 123);
+
+    XML_ParserFree(subParser);
+  }
+
+  XML_ParserFree(parser);
+}
+END_TEST
+
 START_TEST(test_props_getter_error_invalid_key) {
   // The test is not doing any parsing, so a single run
   // (with `g_chunkSize == 0`) is enough
@@ -812,6 +923,7 @@ make_props_test_case(Suite *s) {
 
   tcase_add_test(tc_props, test_props_getter_defaults);
   tcase_add_test(tc_props, test_props_getter_error_parser_null);
+  tcase_add_test(tc_props, test_props_getter_error_parser_not_root);
   tcase_add_test(tc_props, test_props_getter_error_invalid_key);
   tcase_add_test(tc_props, test_props_getter_error_invalid_type);
   tcase_add_test(tc_props, test_props_getter_error_invalid_value);

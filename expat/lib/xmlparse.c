@@ -3759,9 +3759,13 @@ XML_GetPropertyDouble(XML_Parser parser, enum XML_Parser_Property property,
   switch (property) {
 #if XML_GE == 1
   case XML_PROP_BILLION_LAUGHS_MAXIMUM_AMPLIFICATION:
+    if (parser->m_parentParser != NULL)
+      return XML_PROP_ERROR_PARSER_NOT_ROOT;
     *value = (double)parser->m_accounting.maximumAmplificationFactor;
     break;
   case XML_PROP_ALLOC_TRACKER_MAXIMUM_AMPLIFICATION:
+    if (parser->m_parentParser != NULL)
+      return XML_PROP_ERROR_PARSER_NOT_ROOT;
     *value = (double)parser->m_alloc_tracker.maximumAmplificationFactor;
     break;
   case XML_PROP_ALLOC_TRACKER_ACTIVATION_THRESHOLD:
@@ -3788,9 +3792,13 @@ XML_GetPropertyUInt64(XML_Parser parser, enum XML_Parser_Property property,
   switch (property) {
 #if XML_GE == 1
   case XML_PROP_BILLION_LAUGHS_ACTIVATION_THRESHOLD:
+    if (parser->m_parentParser != NULL)
+      return XML_PROP_ERROR_PARSER_NOT_ROOT;
     *value = parser->m_accounting.activationThresholdBytes;
     break;
   case XML_PROP_ALLOC_TRACKER_ACTIVATION_THRESHOLD:
+    if (parser->m_parentParser != NULL)
+      return XML_PROP_ERROR_PARSER_NOT_ROOT;
     *value = parser->m_alloc_tracker.activationThresholdBytes;
     break;
   case XML_PROP_ALLOC_TRACKER_MAXIMUM_AMPLIFICATION:
