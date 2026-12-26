@@ -1479,23 +1479,39 @@ tmain(int argc, XML_Char **argv) {
     const xmlwf_error processingError
         = XML_ProcessFile(parser, useStdin ? NULL : argv[i], processFlags);
     const bool processingSuccess = (processingError == XMLWF_ERROR_NONE);
-    bool closingSuccess = true;
+    bool outputSuccess = true;
     if (outputDir) {
       if (outputType == 'm')
         metaEndDocument(parser);
-      closingSuccess = (fclose(userData.fp) == 0);
-      if (! closingSuccess)
-        tperror(outName);
-      if (! processingSuccess || ! closingSuccess) {
+      errno = 0;
+      const bool flushFailed = (fflush(userData.fp) != 0);
+      const int flushErrno = errno;
+      const bool streamError = flushFailed || (ferror(userData.fp) != 0);
+      errno = 0;
+      const bool closeFailed = (fclose(userData.fp) != 0);
+      const int closeErrno = errno;
+      outputSuccess = ! streamError && ! closeFailed;
+      if (! outputSuccess) {
+        if (flushFailed && flushErrno != 0) {
+          errno = flushErrno;
+          tperror(outName);
+        } else if (closeFailed && closeErrno != 0) {
+          errno = closeErrno;
+          tperror(outName);
+        } else {
+          ftprintf(stderr, T("%s: write error\n"), outName);
+        }
+      }
+      if (! processingSuccess || ! outputSuccess) {
         tremove(outName);
       }
       free(outName);
     }
     XML_ParserFree(parser);
-    if (! processingSuccess || ! closingSuccess) {
+    if (! processingSuccess || ! outputSuccess) {
       // NOTE: If both failed, the last error should determine the exit code.
-      //       Failure to close happened after failure to process.
-      if (! closingSuccess)
+      //       Finalizing the output stream happened after failure to process.
+      if (! outputSuccess)
         exitCode = XMLWF_EXIT_OUTPUT_ERROR;
       else if (! processingSuccess) {
         if (processingError == XMLWF_ERROR_NO_MEMORY)

@@ -28,11 +28,18 @@
 # OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE
 # USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+import math
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import unittest
+
+try:
+    import resource
+except ImportError:
+    resource = None
 
 from argparse import ArgumentParser
 from enum import Enum
@@ -57,9 +64,13 @@ def on_off(truth: bool) -> str:
     return "ON" if truth else "OFF"
 
 
-def xmlwf(args: list[str]) -> tuple[ExitCode, str, str]:
+def xmlwf(args: list[str], preexec_fn=None) -> tuple[ExitCode, str, str]:
     completed = subprocess.run(
-        ["xmlwf", *args], capture_output=True, check=False, text=True
+        ["xmlwf", *args],
+        capture_output=True,
+        check=False,
+        preexec_fn=preexec_fn,
+        text=True,
     )
     return (
         ExitCode(completed.returncode),
@@ -273,6 +284,169 @@ class XmlwfArgumentTest(TestCase):
 
     def test_argument_d_for_output_directory(self):
         self.assertTransformedTo([], "<doc/>", "<doc></doc>")
+
+    def _prepare_fsize_limit(self, directory: str):
+        if (
+            resource is None
+            or not hasattr(resource, "RLIMIT_FSIZE")
+            or not hasattr(signal, "SIGXFSZ")
+        ):
+            self.skipTest("RLIMIT_FSIZE / SIGXFSZ not supported on this platform")
+
+        blksize = getattr(os.stat(directory), "st_blksize", 4096)
+        if blksize <= 0 or blksize > 1024 * 1024:
+            blksize = 4096
+
+        # Keep the file size limit well above gcov .gcda files written on exit,
+        # and make it a multiple of both the filesystem block size and xmlwf's
+        # 16 KiB setvbuf size so writes land cleanly on stdio buffer boundaries.
+        unit = (blksize * 16384) // math.gcd(blksize, 16384)
+        min_limit = 512 * 1024
+        limit = ((max(min_limit, unit) + unit - 1) // unit) * unit
+
+        soft, hard = resource.getrlimit(resource.RLIMIT_FSIZE)
+        if (soft != resource.RLIM_INFINITY and soft < limit) or (
+            hard != resource.RLIM_INFINITY and hard < limit
+        ):
+            self.skipTest("Existing RLIMIT_FSIZE is too low for test")
+
+        def limit_fsize():
+            signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+            resource.setrlimit(resource.RLIMIT_FSIZE, (limit, hard))
+
+        return blksize, limit, limit_fsize
+
+    def test_argument_d_for_output_directory__write_error(self):
+        with TemporaryDirectory() as directory:
+            blksize, limit, limit_fsize = self._prepare_fsize_limit(directory)
+
+            # Test sizes at and 1 byte past common stdio buffer boundaries
+            # beyond `limit`, which can leave the stdio buffer empty with
+            # ferror(fp) set while fclose(fp) still returns 0.
+            buffer_sizes = sorted({blksize, 16384})
+            for mode_args in ([], ["-c"]):
+                for buf_size in buffer_sizes:
+                    for delta in (0, 1):
+                        total = limit + buf_size + delta
+                        payload = "<d>" + ("a" * (total - 7)) + "</d>"
+                        with NamedTemporaryFile(mode="w") as tf:
+                            tf.write(payload)
+                            tf.flush()
+                            expected_filename = os.path.join(
+                                directory, os.path.basename(tf.name)
+                            )
+
+                            exit_code, stdout, stderr = xmlwf(
+                                [*mode_args, "-d", directory, tf.name],
+                                preexec_fn=limit_fsize,
+                            )
+
+                            self.assertEqual(exit_code, ExitCode.OUTPUT_ERROR)
+                            self.assertEqual(stdout, "")
+                            self.assertTrue(
+                                stderr.startswith(f"{expected_filename}: "),
+                                f"unexpected stderr: {stderr!r}",
+                            )
+                            self.assertFalse(stderr.endswith(": Success\n"))
+                            self.assertFalse(os.path.exists(expected_filename))
+
+            # Also verify meta mode (-m) reports output write errors cleanly.
+            with NamedTemporaryFile(mode="w") as tf:
+                tf.write("<d>" + ("a" * (limit + max(buffer_sizes))) + "</d>")
+                tf.flush()
+                expected_filename = os.path.join(directory, os.path.basename(tf.name))
+
+                exit_code, stdout, stderr = xmlwf(
+                    ["-m", "-d", directory, tf.name],
+                    preexec_fn=limit_fsize,
+                )
+
+                self.assertEqual(exit_code, ExitCode.OUTPUT_ERROR)
+                self.assertEqual(stdout, "")
+                self.assertTrue(
+                    stderr.startswith(f"{expected_filename}: "),
+                    f"unexpected stderr: {stderr!r}",
+                )
+                self.assertFalse(stderr.endswith(": Success\n"))
+                self.assertFalse(os.path.exists(expected_filename))
+
+    def test_argument_d_for_output_directory__write_error_with_k(self):
+        with TemporaryDirectory() as directory:
+            blksize, limit, limit_fsize = self._prepare_fsize_limit(directory)
+            buf_sizes = sorted({blksize, 16384})
+
+            for buf_size in buf_sizes:
+                for delta in (0, 1):
+                    total = limit + buf_size + delta
+                    payload = "<d>" + ("a" * (total - 7)) + "</d>"
+                    for keep_going in (False, True):
+                        with (
+                            NamedTemporaryFile(mode="w") as tf1,
+                            NamedTemporaryFile(mode="w") as tf2,
+                        ):
+                            tf1.write(payload)
+                            tf1.flush()
+                            tf2.write("<ok/>")
+                            tf2.flush()
+
+                            out1 = os.path.join(directory, os.path.basename(tf1.name))
+                            out2 = os.path.join(directory, os.path.basename(tf2.name))
+                            args = (["-k"] if keep_going else []) + [
+                                "-d",
+                                directory,
+                                tf1.name,
+                                tf2.name,
+                            ]
+
+                            exit_code, stdout, stderr = xmlwf(
+                                args, preexec_fn=limit_fsize
+                            )
+
+                            self.assertEqual(exit_code, ExitCode.OUTPUT_ERROR)
+                            self.assertEqual(stdout, "")
+                            self.assertTrue(
+                                stderr.startswith(f"{out1}: "),
+                                f"unexpected stderr: {stderr!r}",
+                            )
+                            self.assertFalse(os.path.exists(out1))
+                            if keep_going:
+                                self.assertTrue(os.path.exists(out2))
+                                with open(out2) as f:
+                                    self.assertEqual(f.read(), "<ok></ok>")
+                                os.remove(out2)
+                            else:
+                                self.assertFalse(os.path.exists(out2))
+
+    def test_argument_d_for_output_directory__write_error_and_malformed(self):
+        with TemporaryDirectory() as directory:
+            blksize, limit, limit_fsize = self._prepare_fsize_limit(directory)
+            for buf_size in sorted({blksize, 16384}):
+                for delta in (0, 1):
+                    total = limit + buf_size + delta
+                    # Missing closing tag triggers both a buffered write error
+                    # and a parse error written to stdout (which may touch errno).
+                    payload = "<d>" + ("a" * (total - 3))
+                    with NamedTemporaryFile(mode="w") as tf:
+                        tf.write(payload)
+                        tf.flush()
+                        expected_filename = os.path.join(
+                            directory, os.path.basename(tf.name)
+                        )
+
+                        exit_code, stdout, stderr = xmlwf(
+                            ["-d", directory, tf.name],
+                            preexec_fn=limit_fsize,
+                        )
+
+                        self.assertEqual(exit_code, ExitCode.OUTPUT_ERROR)
+                        self.assertNotEqual(stdout, "")
+                        self.assertTrue(
+                            stderr.startswith(f"{expected_filename}: "),
+                            f"unexpected stderr: {stderr!r}",
+                        )
+                        self.assertFalse(stderr.endswith(": Success\n"))
+                        self.assertNotIn("Inappropriate ioctl", stderr)
+                        self.assertFalse(os.path.exists(expected_filename))
 
     def test_argument_e_for_encoding(self):
         exit_code, stdout, stderr = xmlwf_wellformed_utf8_input(["-e", "us-ascii"])
