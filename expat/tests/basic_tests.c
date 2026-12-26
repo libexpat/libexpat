@@ -73,6 +73,7 @@
 #include "common.h"
 #include "dummy.h"
 #include "handlers.h"
+#include "memcheck.h"
 #include "siphash.h"
 #include "basic_tests.h"
 #include "../lib/xcs.h"
@@ -4067,6 +4068,152 @@ START_TEST(test_parse_buffer_exceeds_buffer) {
 }
 END_TEST
 
+/* Test XML_ParseBuffer/XML_ParseBuffer64 do not start parsing on invalid len */
+START_TEST(test_parse_buffer_invalid_len_preserves_initialized_state) {
+  static const uint8_t entropy[16]
+      = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
+
+  for (int isFinal = 0; isFinal < 2; isFinal++) {
+    for (int use64 = 0; use64 < 2; use64++) {
+      for (int useNS = 0; useNS < 2; useNS++) {
+        set_subtest("isFinal=%d use64=%d useNS=%d", isFinal, use64, useNS);
+
+        XML_Parser parser = useNS ? XML_ParserCreateNS(NULL, XCS('|'))
+                                  : XML_ParserCreate(NULL);
+        assert_true(parser != NULL);
+
+        void *const buffer = XML_GetBuffer(parser, 32);
+        assert_true(buffer != NULL);
+
+        const enum XML_Status status
+            = use64 ? XML_ParseBuffer64(parser, 10000,
+                                        isFinal ? XML_TRUE : XML_FALSE)
+                    : XML_ParseBuffer(parser, 10000, isFinal);
+        assert_true(status == XML_STATUS_ERROR);
+        assert_true(XML_GetErrorCode(parser) == XML_ERROR_INVALID_ARGUMENT);
+
+        /* Parser must still be in XML_INITIALIZED state */
+        XML_ParsingStatus parsingStatus;
+        XML_GetParsingStatus(parser, &parsingStatus);
+        assert_true(parsingStatus.parsing == XML_INITIALIZED);
+        assert_true(parsingStatus.finalBuffer == XML_FALSE);
+
+        /* Stopping an unstarted parser must still fail as not started */
+        assert_true(XML_StopParser(parser, XML_FALSE) == XML_STATUS_ERROR);
+        assert_true(XML_GetErrorCode(parser) == XML_ERROR_NOT_STARTED);
+
+        /* Pre-parse configuration APIs must still be accepted */
+        assert_true(XML_SetEncoding(parser, XCS("UTF-8")) == XML_STATUS_OK);
+        assert_true(XML_SetHashSalt16Bytes(parser, entropy) == XML_TRUE);
+        assert_true(
+            XML_SetParamEntityParsing(parser, XML_PARAM_ENTITY_PARSING_NEVER)
+            == 1);
+#ifdef XML_DTD
+        assert_true(XML_UseForeignDTD(parser, XML_TRUE) == XML_ERROR_NONE);
+        assert_true(XML_UseForeignDTD(parser, XML_FALSE) == XML_ERROR_NONE);
+#endif
+
+        /* A subsequent valid parse must start normally (including implicit
+           xml: namespace context for namespace parsers) and succeed */
+        const char *const doc = "<r xml:lang='en'/>";
+        const size_t docLen = strlen(doc);
+        memcpy(buffer, doc, docLen);
+        assert_true(XML_ParseBuffer64(parser, docLen, XML_TRUE)
+                    == XML_STATUS_OK);
+        XML_GetParsingStatus(parser, &parsingStatus);
+        assert_true(parsingStatus.parsing == XML_FINISHED);
+
+        XML_ParserFree(parser);
+      }
+    }
+  }
+
+  /* Ensure invalid len is rejected before startParsing() allocates memory */
+  {
+    g_allocation_count = ALLOC_ALWAYS_SUCCEED;
+    g_reallocation_count = REALLOC_ALWAYS_SUCCEED;
+    XML_Memory_Handling_Suite memsuite
+        = {duff_allocator, duff_reallocator, tracking_free};
+    XML_Parser parser = XML_ParserCreate_MM(NULL, &memsuite, XCS("|"));
+    assert_true(parser != NULL);
+
+    void *const buffer = XML_GetBuffer(parser, 10);
+    assert_true(buffer != NULL);
+
+    g_allocation_count = 0;
+    const enum XML_Status status = XML_ParseBuffer64(parser, 10000, XML_FALSE);
+    g_allocation_count = ALLOC_ALWAYS_SUCCEED;
+    assert_true(status == XML_STATUS_ERROR);
+    assert_true(XML_GetErrorCode(parser) == XML_ERROR_INVALID_ARGUMENT);
+
+    XML_ParsingStatus parsingStatus;
+    XML_GetParsingStatus(parser, &parsingStatus);
+    assert_true(parsingStatus.parsing == XML_INITIALIZED);
+
+    XML_ParserFree(parser);
+  }
+
+#ifdef XML_DTD
+  /* Ensure an invalid len on one shared-DTD subparser does not mark it busy
+     and block sibling subparsers from starting */
+  {
+    XML_Parser root = XML_ParserCreate(NULL);
+    assert_true(root != NULL);
+    XML_Parser sub1 = XML_ExternalEntityParserCreate(root, NULL, NULL);
+    assert_true(sub1 != NULL);
+    XML_Parser sub2 = XML_ExternalEntityParserCreate(root, NULL, NULL);
+    assert_true(sub2 != NULL);
+
+    assert_true(XML_GetBuffer64(sub1, 10) != NULL);
+    assert_true(XML_GetBuffer64(sub2, 10) != NULL);
+
+    assert_true(XML_ParseBuffer64(sub1, 10000, XML_FALSE) == XML_STATUS_ERROR);
+    assert_true(XML_GetErrorCode(sub1) == XML_ERROR_INVALID_ARGUMENT);
+
+    XML_ParsingStatus parsingStatus;
+    XML_GetParsingStatus(sub1, &parsingStatus);
+    assert_true(parsingStatus.parsing == XML_INITIALIZED);
+
+    assert_true(XML_ParseBuffer64(sub2, 0, XML_TRUE) == XML_STATUS_OK);
+
+    XML_ParserFree(sub2);
+    XML_ParserFree(sub1);
+    XML_ParserFree(root);
+  }
+#endif
+}
+END_TEST
+
+/* Test XML_ParseBuffer/XML_ParseBuffer64 reject calls without an internal
+   buffer even when parser is already in XML_PARSING state (e.g. after an
+   initial XML_Parse failure that did not allocate a buffer) */
+START_TEST(test_parse_buffer_without_buffer_after_parse_error) {
+  XML_Parser parser = XML_ParserCreate(XCS("unknown-encoding"));
+  assert_true(parser != NULL);
+
+  assert_true(XML_Parse(parser, "<r/>", 4, XML_TRUE) == XML_STATUS_ERROR);
+  assert_true(XML_GetErrorCode(parser) == XML_ERROR_UNKNOWN_ENCODING);
+
+  XML_ParsingStatus parsingStatus;
+  XML_GetParsingStatus(parser, &parsingStatus);
+  assert_true(parsingStatus.parsing == XML_PARSING);
+
+  assert_true(XML_ParseBuffer(parser, 0, XML_FALSE) == XML_STATUS_ERROR);
+  assert_true(XML_GetErrorCode(parser) == XML_ERROR_NO_BUFFER);
+
+  assert_true(XML_ParseBuffer64(parser, 0, XML_TRUE) == XML_STATUS_ERROR);
+  assert_true(XML_GetErrorCode(parser) == XML_ERROR_NO_BUFFER);
+
+  assert_true(XML_ParseBuffer(parser, 10, XML_FALSE) == XML_STATUS_ERROR);
+  assert_true(XML_GetErrorCode(parser) == XML_ERROR_NO_BUFFER);
+
+  assert_true(XML_ParseBuffer64(parser, 10, XML_TRUE) == XML_STATUS_ERROR);
+  assert_true(XML_GetErrorCode(parser) == XML_ERROR_NO_BUFFER);
+
+  XML_ParserFree(parser);
+}
+END_TEST
+
 /* Test odd corners of the XML_GetBuffer interface */
 START_TEST(test_get_buffer_1) {
   const char *text = get_buffer_test_text;
@@ -8026,6 +8173,9 @@ make_basic_test_case(Suite *s) {
   tcase_add_test(tc_basic, test_negative_len_parse);
   tcase_add_test(tc_basic, test_negative_len_parse_buffer);
   tcase_add_test(tc_basic, test_parse_buffer_exceeds_buffer);
+  tcase_add_test(tc_basic,
+                 test_parse_buffer_invalid_len_preserves_initialized_state);
+  tcase_add_test(tc_basic, test_parse_buffer_without_buffer_after_parse_error);
   tcase_add_test(tc_basic, test_get_buffer_1);
   tcase_add_test(tc_basic, test_get_buffer_2);
 #if XML_CONTEXT_BYTES > 0
