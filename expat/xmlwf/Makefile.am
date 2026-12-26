@@ -42,6 +42,10 @@ xmlwf_SOURCES = \
 xmlwf_CPPFLAGS = @AM_CPPFLAGS@ -I$(srcdir)/../lib
 xmlwf_LDFLAGS = @AM_LDFLAGS@
 
+if FEWER_THAN_64_BITS
+xmlwf_CPPFLAGS += -D_FILE_OFFSET_BITS=64
+endif
+
 if MINGW
 if UNICODE
 xmlwf_CPPFLAGS += -mwindows
