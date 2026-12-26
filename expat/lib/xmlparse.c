@@ -448,7 +448,7 @@ typedef struct accounting {
   XmlBigCount countBytesDirect;
   XmlBigCount countBytesIndirect;
   unsigned long debugLevel;
-  float maximumAmplificationFactor; // >=1.0
+  double maximumAmplificationFactor; // >=1.0
   unsigned long long activationThresholdBytes;
 } ACCOUNTING;
 
@@ -457,7 +457,7 @@ typedef struct MALLOC_TRACKER {
   size_t peakBytesAllocated; // updated live only for debug level >=2
   size_t bytesAllocatedWhenLastReset;
   unsigned long debugLevel;
-  float maximumAmplificationFactor; // >=1.0
+  double maximumAmplificationFactor; // >=1.0
   XmlBigCount activationThresholdBytes;
 } MALLOC_TRACKER;
 
@@ -669,14 +669,14 @@ static bool poolAppendChars(STRING_POOL *pool, const XML_Char *s, size_t len);
 
 #if XML_GE == 1
 static enum XML_Prop_Error setBillionLaughsAttackProtectionMaximumAmplification(
-    XML_Parser parser, float maximumAmplificationFactor);
+    XML_Parser parser, double maximumAmplificationFactor);
 
 static enum XML_Prop_Error setBillionLaughsAttackProtectionActivationThreshold(
     XML_Parser parser, unsigned long long activationThresholdBytes);
 
 static enum XML_Prop_Error
 setAllocTrackerMaximumAmplification(XML_Parser parser,
-                                    float maximumAmplificationFactor);
+                                    double maximumAmplificationFactor);
 
 static enum XML_Prop_Error
 setAllocTrackerActivationThreshold(XML_Parser parser,
@@ -915,7 +915,7 @@ expat_heap_increase_tolerable(XML_Parser rootParser, size_t increase,
       // NOTE: This can be +infinity when dividing by zero but not -nan
       const float amplification
           = (float)newTotal / (float)rootParser->m_accounting.countBytesDirect;
-      if (amplification
+      if ((double)amplification
           > rootParser->m_alloc_tracker.maximumAmplificationFactor) {
         tolerable = false;
       }
@@ -1453,7 +1453,7 @@ parserCreate(const XML_Char *encodingName,
   if (parentParser == NULL) {
     parser->m_alloc_tracker.debugLevel = getDebugLevel("EXPAT_MALLOC_DEBUG", 0);
     parser->m_alloc_tracker.maximumAmplificationFactor
-        = EXPAT_ALLOC_TRACKER_MAXIMUM_AMPLIFICATION_DEFAULT;
+        = (double)EXPAT_ALLOC_TRACKER_MAXIMUM_AMPLIFICATION_DEFAULT;
     parser->m_alloc_tracker.activationThresholdBytes
         = EXPAT_ALLOC_TRACKER_ACTIVATION_THRESHOLD_DEFAULT;
 
@@ -1658,8 +1658,8 @@ parserInit(XML_Parser parser, const XML_Char *encodingName, bool isReset) {
   if (! isReset) {
     parser->m_accounting.debugLevel
         = getDebugLevel("EXPAT_ACCOUNTING_DEBUG", 0);
-    parser->m_accounting.maximumAmplificationFactor
-        = EXPAT_BILLION_LAUGHS_ATTACK_PROTECTION_MAXIMUM_AMPLIFICATION_DEFAULT;
+    parser->m_accounting.maximumAmplificationFactor = (double)
+        EXPAT_BILLION_LAUGHS_ATTACK_PROTECTION_MAXIMUM_AMPLIFICATION_DEFAULT;
     parser->m_accounting.activationThresholdBytes
         = EXPAT_BILLION_LAUGHS_ATTACK_PROTECTION_ACTIVATION_THRESHOLD_DEFAULT;
   }
@@ -3517,14 +3517,14 @@ XML_GetFeatureList(void) {
 #if XML_GE == 1
 static enum XML_Prop_Error
 setBillionLaughsAttackProtectionMaximumAmplification(
-    XML_Parser parser, float maximumAmplificationFactor) {
+    XML_Parser parser, double maximumAmplificationFactor) {
   if (parser == NULL)
     return XML_PROP_ERROR_PARSER_NULL;
 
   if (parser->m_parentParser != NULL)
     return XML_PROP_ERROR_PARSER_NOT_ROOT;
 
-  if (isnan(maximumAmplificationFactor) || (maximumAmplificationFactor < 1.0f))
+  if (isnan(maximumAmplificationFactor) || (maximumAmplificationFactor < 1.0))
     return XML_PROP_ERROR_INVALID_VALUE;
 
   parser->m_accounting.maximumAmplificationFactor = maximumAmplificationFactor;
@@ -3536,7 +3536,7 @@ XML_Bool XMLCALL
 XML_SetBillionLaughsAttackProtectionMaximumAmplification(
     XML_Parser parser, float maximumAmplificationFactor) {
   return (setBillionLaughsAttackProtectionMaximumAmplification(
-              parser, maximumAmplificationFactor)
+              parser, (double)maximumAmplificationFactor)
           == XML_PROP_ERROR_NONE)
              ? XML_TRUE
              : XML_FALSE;
@@ -3568,14 +3568,14 @@ XML_SetBillionLaughsAttackProtectionActivationThreshold(
 
 static enum XML_Prop_Error
 setAllocTrackerMaximumAmplification(XML_Parser parser,
-                                    float maximumAmplificationFactor) {
+                                    double maximumAmplificationFactor) {
   if (parser == NULL)
     return XML_PROP_ERROR_PARSER_NULL;
 
   if (parser->m_parentParser != NULL)
     return XML_PROP_ERROR_PARSER_NOT_ROOT;
 
-  if (isnan(maximumAmplificationFactor) || (maximumAmplificationFactor < 1.0f))
+  if (isnan(maximumAmplificationFactor) || (maximumAmplificationFactor < 1.0))
     return XML_PROP_ERROR_INVALID_VALUE;
 
   parser->m_alloc_tracker.maximumAmplificationFactor
@@ -3587,8 +3587,8 @@ setAllocTrackerMaximumAmplification(XML_Parser parser,
 XML_Bool XMLCALL
 XML_SetAllocTrackerMaximumAmplification(XML_Parser parser,
                                         float maximumAmplificationFactor) {
-  return (setAllocTrackerMaximumAmplification(parser,
-                                              maximumAmplificationFactor)
+  return (setAllocTrackerMaximumAmplification(
+              parser, (double)maximumAmplificationFactor)
           == XML_PROP_ERROR_NONE)
              ? XML_TRUE
              : XML_FALSE;
@@ -3674,10 +3674,9 @@ XML_SetPropertyDouble(XML_Parser parser, enum XML_Parser_Property property,
   switch (property) {
 #if XML_GE == 1
   case XML_PROP_ALLOC_TRACKER_MAXIMUM_AMPLIFICATION:
-    return setAllocTrackerMaximumAmplification(parser, (float)value);
+    return setAllocTrackerMaximumAmplification(parser, value);
   case XML_PROP_BILLION_LAUGHS_MAXIMUM_AMPLIFICATION:
-    return setBillionLaughsAttackProtectionMaximumAmplification(parser,
-                                                                (float)value);
+    return setBillionLaughsAttackProtectionMaximumAmplification(parser, value);
   case XML_PROP_ALLOC_TRACKER_ACTIVATION_THRESHOLD:
   case XML_PROP_BILLION_LAUGHS_ACTIVATION_THRESHOLD:
 #endif /* XML_GE == 1 */
@@ -10063,7 +10062,7 @@ accountingCurrentAmplificationTolerated(XML_Parser rootParser,
   const XML_Bool tolerated
       = (countBytesOutputWithExtra
          < rootParser->m_accounting.activationThresholdBytes)
-        || (amplificationFactor
+        || ((double)amplificationFactor
             <= rootParser->m_accounting.maximumAmplificationFactor);
 
   return tolerated;
