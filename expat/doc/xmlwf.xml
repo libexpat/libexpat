@@ -266,11 +266,11 @@
             Specifies the character encoding for the document, overriding
             any document encoding declaration. With a built-in encoding, a
             UTF-8 or UTF-16 byte order mark in the document takes precedence
-            over this option. Without a byte order mark, the encoding given
-            here is used and is not overridden by an initial UTF-16 byte
-            pattern in the document;
-            <literal>UTF-16</literal> without a byte order mark is read as
-            big-endian.
+            over this option. Without a byte order mark, an encoding that
+            fixes a byte order, such as <literal>UTF-16BE</literal>, is used
+            as given; <literal>UTF-16</literal> fixes no byte order, so its
+            byte order is taken from an initial UTF-16 byte pattern in the
+            document, as it is when no encoding is given.
             <command>&dhpackage;</command> supports six built-in encodings:
             <literal>US-ASCII</literal>,
             <literal>UTF-8</literal>,

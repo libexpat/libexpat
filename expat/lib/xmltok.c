@@ -1519,14 +1519,17 @@ initScan(const ENCODING *const *encodingTable, const INIT_ENCODING *enc,
     return XML_TOK_NONE;
   encPtr = enc->encPtr;
   /* A byte order mark is authoritative and is handled below; it is not a
-     guess.  Without a byte order mark, an explicit encoding requested by the
-     user decides how the document entity is read: RFC 7303 (section 3.2)
-     gives the charset parameter precedence over what the document itself
-     suggests, so the NUL byte patterns below must not replace it.  This is
-     what makes a parser created with `XML_ParserCreate("UTF-16BE")` read byte
-     order mark free input as UTF-16BE, even when the same bytes would also
-     pass for UTF-16LE.  `UTF-16` names no byte order, and without a byte order
-     mark it is read as big-endian here; the initial bytes do not change that.
+     guess.  Without a byte order mark, an encoding requested by the user that
+     fixes a byte order decides how the document entity is read: RFC 7303
+     (section 3.2) gives the charset parameter precedence over what the
+     document itself suggests, so the NUL byte patterns below must not replace
+     it.  This is what makes a parser created with
+     `XML_ParserCreate("UTF-16BE")` read byte order mark free input as
+     UTF-16BE, even when the same bytes would also pass for UTF-16LE.
+
+     `UTF-16` fixes no byte order, so that precedence does not cover it:
+     without a byte order mark its byte order is still taken from the initial
+     bytes below, exactly as when no encoding is named at all.
 
      This is about the document entity only.  External parsed entities keep
      the per-case rules below, unchanged: their encoding can come from the
@@ -1537,7 +1540,8 @@ initScan(const ENCODING *const *encodingTable, const INIT_ENCODING *enc,
      See https://github.com/libexpat/libexpat/issues/1574
   */
   const bool explicitEncodingRequestedByUser
-      = state == XML_PROLOG_STATE && INIT_ENC_INDEX(enc) != NO_ENC;
+      = state == XML_PROLOG_STATE && INIT_ENC_INDEX(enc) != NO_ENC
+        && INIT_ENC_INDEX(enc) != UTF_16_ENC;
   if (ptr + 1 == end) {
     /* only a single byte available for auto-detection */
 #ifndef XML_DTD /* FIXME */
