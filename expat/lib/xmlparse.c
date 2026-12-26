@@ -5761,25 +5761,25 @@ entityValueInitProcessor(XML_Parser parser, const char *s, const char *end,
              - processXmlDecl
     */
     parser->m_eventEndPtr = next;
-    if (tok <= 0) {
-      if (! parser->m_parsingStatus.finalBuffer && tok != XML_TOK_INVALID) {
-        *nextPtr = s;
-        return XML_ERROR_NONE;
+    if (tok == XML_TOK_BOM) {
+      /* XmlPrologTok has now set the encoding based on the BOM it found, and we
+         must move s and nextPtr forward to consume the BOM.
+
+         If we didn't, and got XML_TOK_NONE from the next XmlPrologTok call, we
+         would leave the BOM in the buffer and return. On the next call to this
+         function, our XmlPrologTok call would return XML_TOK_INVALID, since it
+         is not valid to have multiple BOMs.
+      */
+#  if XML_GE == 1
+      if (! accountingDiffTolerated(parser, tok, s, next, __LINE__,
+                                    XML_ACCOUNT_DIRECT)) {
+        accountingOnAbort(parser, 0, __LINE__);
+        return XML_ERROR_AMPLIFICATION_LIMIT_BREACH;
       }
-      switch (tok) {
-      case XML_TOK_INVALID:
-        return XML_ERROR_INVALID_TOKEN;
-      case XML_TOK_PARTIAL:
-        return XML_ERROR_UNCLOSED_TOKEN;
-      case XML_TOK_PARTIAL_CHAR:
-        return XML_ERROR_PARTIAL_CHAR;
-      case XML_TOK_NONE: /* start == end */
-      default:
-        break;
-      }
-      /* found end of entity value - can store it now */
-      return callStoreEntityValue(parser, parser->m_encoding, s, end,
-                                  XML_ACCOUNT_DIRECT);
+#  endif
+
+      *nextPtr = next;
+      s = next;
     } else if (tok == XML_TOK_XML_DECL) {
       enum XML_Error result;
       result = processXmlDecl(parser, 0, start, next);
@@ -5796,34 +5796,91 @@ entityValueInitProcessor(XML_Parser parser, const char *s, const char *end,
       /* stop scanning for text declaration - we found one */
       parser->m_processor = entityValueProcessor;
       return entityValueProcessor(parser, next, end, nextPtr);
-    }
-    /* XmlPrologTok has now set the encoding based on the BOM it found, and we
-       must move s and nextPtr forward to consume the BOM.
-
-       If we didn't, and got XML_TOK_NONE from the next XmlPrologTok call, we
-       would leave the BOM in the buffer and return. On the next call to this
-       function, our XmlPrologTok call would return XML_TOK_INVALID, since it
-       is not valid to have multiple BOMs.
-    */
-    else if (tok == XML_TOK_BOM) {
-#  if XML_GE == 1
-      if (! accountingDiffTolerated(parser, tok, s, next, __LINE__,
-                                    XML_ACCOUNT_DIRECT)) {
-        accountingOnAbort(parser, 0, __LINE__);
-        return XML_ERROR_AMPLIFICATION_LIMIT_BREACH;
+    } else if (tok <= 0) {
+      if (! parser->m_parsingStatus.finalBuffer && tok != XML_TOK_INVALID) {
+        *nextPtr = s;
+        return XML_ERROR_NONE;
       }
-#  endif
-
-      *nextPtr = next;
-      s = next;
-    }
-    /* If we get this token, we have the start of what might be a
-       normal tag, but not a declaration (i.e. it doesn't begin with
-       "<!" or "<?").  In a DTD context, that isn't legal.
-    */
-    else if (tok == XML_TOK_INSTANCE_START) {
-      *nextPtr = next;
-      return XML_ERROR_SYNTAX;
+      switch (tok) {
+      case XML_TOK_NONE: /* start == end */
+        /* found end of entity value - can store it now */
+        return callStoreEntityValue(parser, parser->m_encoding, s, end,
+                                    XML_ACCOUNT_DIRECT);
+      case XML_TOK_PARTIAL:
+        if (parser->m_encoding == &parser->m_initEncoding.initEnc) {
+          /* While m_encoding points to m_initEncoding.initEnc, XmlPrologTok()
+             dispatches through initScan(), which normally switches
+             parser->m_encoding (via initEnc.encPtr) to a concrete ENCODING*.
+             It only leaves initEnc unresolved when too few bytes are available
+             for auto-detection (such as a lone '<' byte that could start
+             UTF-16LE or "<?xml"). In an EntityValue, a 1-byte '<' is valid
+             literal text for 1-byte encodings, so probe initScan() with a
+             single ASCII byte to resolve non-UTF-16 encodings while leaving
+             externally specified UTF-16 unresolved.
+          */
+          if (end - s == 1 && *s == '<') {
+            const char probe = 'x';
+            const char *probeNext = NULL;
+            XmlPrologTok(parser->m_encoding, &probe, &probe + 1, &probeNext,
+                         parser->m_ns);
+          }
+          /* Re-check after the probe (or when no probe ran): if initScan()
+             still left m_encoding unresolved (e.g. 1-byte UTF-16 or truncated
+             UTF-8 BOM), we cannot hand off to entityValueProcessor().
+          */
+          if (parser->m_encoding == &parser->m_initEncoding.initEnc)
+            return XML_ERROR_UNCLOSED_TOKEN;
+        } else {
+          /* Encoding is resolved, so XmlPrologTok() returned XML_TOK_PARTIAL
+             under DTD prolog rules (e.g. "'wombat" or "<a"), which are valid
+             literal characters in an EntityValue and must be handed off to
+             entityValueProcessor(). The one exception is a truncated text
+             declaration ("<?xml" at EOF or "<?xml" followed by whitespace),
+             which must still fail with XML_ERROR_UNCLOSED_TOKEN.
+          */
+          const int minBpc = parser->m_encoding->minBytesPerChar;
+          if ((end - start) >= 5 * minBpc
+              && XmlNameMatchesAscii(parser->m_encoding, start,
+                                     start + 5 * minBpc, "<?xml")) {
+            if ((end - start) == 5 * minBpc)
+              return XML_ERROR_UNCLOSED_TOKEN;
+            if ((end - start) >= 6 * minBpc
+                && (XmlNameMatchesAscii(parser->m_encoding, start + 5 * minBpc,
+                                        start + 6 * minBpc, " ")
+                    || XmlNameMatchesAscii(parser->m_encoding,
+                                           start + 5 * minBpc,
+                                           start + 6 * minBpc, "\t")
+                    || XmlNameMatchesAscii(parser->m_encoding,
+                                           start + 5 * minBpc,
+                                           start + 6 * minBpc, "\r")
+                    || XmlNameMatchesAscii(parser->m_encoding,
+                                           start + 5 * minBpc,
+                                           start + 6 * minBpc, "\n")))
+              return XML_ERROR_UNCLOSED_TOKEN;
+          }
+        }
+        break;
+      case XML_TOK_INVALID:
+      case XML_TOK_PARTIAL_CHAR:
+      case XML_TOK_TRAILING_CR:
+      default:
+        /* initScan() always resolves parser->m_encoding before returning
+           XML_TOK_INVALID or XML_TOK_PARTIAL_CHAR. Hand off to
+           entityValueProcessor() so the input is scanned under EntityValue
+           rules (where characters like '$' are valid) and any error reports
+           the exact offending byte offset.
+        */
+        break;
+      }
+      parser->m_processor = entityValueProcessor;
+      return entityValueProcessor(parser, s, end, nextPtr);
+    } else {
+      /* No BOM or text declaration at the start of the entity; encoding is now
+         resolved, so hand off to entityValueProcessor() for EntityValue
+         scanning.
+      */
+      parser->m_processor = entityValueProcessor;
+      return entityValueProcessor(parser, s, end, nextPtr);
     }
     start = next;
     parser->m_eventPtr = start;
@@ -5885,7 +5942,8 @@ entityValueProcessor(XML_Parser parser, const char *s, const char *end,
   int tok;
 
   for (;;) {
-    tok = XmlPrologTok(enc, start, end, &next, parser->m_ns);
+    next = start;
+    tok = XmlEntityValueTok(enc, start, end, &next, parser->m_ns);
     /* Note: These bytes are accounted later in:
              - storeEntityValue
     */
@@ -5896,25 +5954,27 @@ entityValueProcessor(XML_Parser parser, const char *s, const char *end,
       }
       switch (tok) {
       case XML_TOK_INVALID:
+        parser->m_eventPtr = next;
         return XML_ERROR_INVALID_TOKEN;
       case XML_TOK_PARTIAL:
+        parser->m_eventPtr = start;
         return XML_ERROR_UNCLOSED_TOKEN;
       case XML_TOK_PARTIAL_CHAR:
+        parser->m_eventPtr = start;
         return XML_ERROR_PARTIAL_CHAR;
+      case XML_TOK_TRAILING_CR:
+        /* At end of final buffer, advance past the lone CR so the next
+           iteration hits XML_TOK_NONE (or flags an odd trailing byte in
+           UTF-16) and storeEntityValue() normalizes the CR to LF.
+        */
+        start += enc->minBytesPerChar;
+        continue;
       case XML_TOK_NONE: /* start == end */
       default:
         break;
       }
       /* found end of entity value - can store it now */
       return callStoreEntityValue(parser, enc, s, end, XML_ACCOUNT_DIRECT);
-    }
-    /* If we get this token, we have the start of what might be a
-       normal tag, but not a declaration (i.e. it doesn't begin with
-       "<!" or "<?").  In a DTD context, that isn't legal.
-    */
-    else if (tok == XML_TOK_INSTANCE_START) {
-      *nextPtr = next;
-      return XML_ERROR_SYNTAX;
     }
 
     start = next;

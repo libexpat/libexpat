@@ -297,6 +297,14 @@ extern int XMLCALL external_entity_load_ignore_utf16_be(
     XML_Parser parser, const XML_Char *context, const XML_Char *base,
     const XML_Char *systemId, const XML_Char *publicId);
 
+typedef struct ExtValueFaults {
+  const char *parseText;
+  const char *failText;
+  enum XML_Error entityValueError;
+  enum XML_Error prologError;
+  int callCount;
+} ExtValueFaults;
+
 extern int XMLCALL external_entity_valuer(XML_Parser parser,
                                           const XML_Char *context,
                                           const XML_Char *base,

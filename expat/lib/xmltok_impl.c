@@ -1362,24 +1362,37 @@ PREFIX(entityValueTok)(const ENCODING *enc, const char *ptr, const char *end,
   if (ptr >= end)
     return XML_TOK_NONE;
   else if (! HAS_CHAR(enc, ptr, end)) {
-    /* This line cannot be executed.  The incoming data has already
-     * been tokenized once, so incomplete characters like this have
-     * already been eliminated from the input.  Retaining the paranoia
-     * check is still valuable, however.
+    /* Reached on incomplete trailing bytes (e.g. odd byte in UTF-16) when
+     * scanning unvalidated external parameter entity values.
      */
-    return XML_TOK_PARTIAL; /* LCOV_EXCL_LINE */
+    return XML_TOK_PARTIAL;
   }
   start = ptr;
   while (HAS_CHAR(enc, ptr, end)) {
     switch (BYTE_TYPE(enc, ptr)) {
 #  define LEAD_CASE(n)                                                         \
   case BT_LEAD##n:                                                             \
-    ptr += n; /* NOTE: The encoding has already been validated. */             \
+    if (end - ptr < n) {                                                       \
+      if (ptr == start)                                                        \
+        return XML_TOK_PARTIAL_CHAR;                                           \
+      *nextTokPtr = ptr;                                                       \
+      return XML_TOK_DATA_CHARS;                                               \
+    }                                                                          \
+    if (IS_INVALID_CHAR(enc, ptr, n)) {                                        \
+      *nextTokPtr = ptr;                                                       \
+      return (ptr == start) ? XML_TOK_INVALID : XML_TOK_DATA_CHARS;            \
+    }                                                                          \
+    ptr += n;                                                                  \
     break;
       LEAD_CASE(2)
       LEAD_CASE(3)
       LEAD_CASE(4)
 #  undef LEAD_CASE
+    case BT_NONXML:
+    case BT_MALFORM:
+    case BT_TRAIL:
+      *nextTokPtr = ptr;
+      return (ptr == start) ? XML_TOK_INVALID : XML_TOK_DATA_CHARS;
     case BT_AMP:
       if (ptr == start)
         return PREFIX(scanRef)(enc, ptr + MINBPC(enc), end, nextTokPtr);
