@@ -850,6 +850,7 @@ struct XML_ParserStruct {
 #endif
   struct sipkey m_hash_secret_salt_128;
   XML_Bool m_hash_secret_salt_set;
+  bool m_hash_secret_salt_locked;
 #if XML_GE == 1
   ACCOUNTING m_accounting;
   MALLOC_TRACKER m_alloc_tracker;
@@ -1310,13 +1311,21 @@ callProcessor(XML_Parser parser, const char *start, const char *end,
   return ret;
 }
 
+static void
+ensureHashSaltInitialized(XML_Parser rootParser) {
+  assert(rootParser != NULL);
+  assert(! rootParser->m_parentParser);
+  if (rootParser->m_hash_secret_salt_set != XML_TRUE) {
+    rootParser->m_hash_secret_salt_128 = generate_hash_secret_salt();
+    rootParser->m_hash_secret_salt_set = XML_TRUE;
+  }
+}
+
 static XML_Bool /* only valid for root parser */
 startParsing(XML_Parser parser) {
   /* hash functions must be initialized before setContext() is called */
-  if (parser->m_hash_secret_salt_set != XML_TRUE) {
-    parser->m_hash_secret_salt_128 = generate_hash_secret_salt();
-    parser->m_hash_secret_salt_set = XML_TRUE;
-  }
+  ensureHashSaltInitialized(parser);
+  parser->m_hash_secret_salt_locked = true;
   if (parser->m_ns) {
     /* implicit context only set for root parser, since child
        parsers (i.e. external entity parsers) will inherit it
@@ -1651,6 +1660,7 @@ parserInit(XML_Parser parser, const XML_Char *encodingName, bool isReset) {
   parser->m_hash_secret_salt_128.k[0] = 0;
   parser->m_hash_secret_salt_128.k[1] = 0;
   parser->m_hash_secret_salt_set = XML_FALSE;
+  parser->m_hash_secret_salt_locked = false;
 
 #if XML_GE == 1
   parser->m_accounting.countBytesDirect = 0;
@@ -1828,13 +1838,6 @@ XML_ExternalEntityParserCreate(XML_Parser oldParser, const XML_Char *context,
   int oldInEntityValue;
 #endif
   bool oldns_triplets;
-  /* Note that the new parser shares the same hash secret as the old
-     parser, so that dtdCopy and copyEntityTable can lookup values
-     from hash tables associated with either parser without us having
-     to worry which hash secrets each table has.
-  */
-  struct sipkey oldhash_secret_salt_128;
-  XML_Bool oldhash_secret_salt_set;
   XML_Bool oldReparseDeferralEnabled;
 
   /* Validate the oldParser parameter before we pull everything out of it */
@@ -1875,13 +1878,6 @@ XML_ExternalEntityParserCreate(XML_Parser oldParser, const XML_Char *context,
   oldInEntityValue = parser->m_prologState.inEntityValue;
 #endif
   oldns_triplets = parser->m_ns_triplets;
-  /* Note that the new parser shares the same hash secret as the old
-     parser, so that dtdCopy and copyEntityTable can lookup values
-     from hash tables associated with either parser without us having
-     to worry which hash secrets each table has.
-  */
-  oldhash_secret_salt_128 = parser->m_hash_secret_salt_128;
-  oldhash_secret_salt_set = parser->m_hash_secret_salt_set;
   oldReparseDeferralEnabled = parser->m_reparseDeferralEnabled;
 
 #ifdef XML_DTD
@@ -1931,8 +1927,17 @@ XML_ExternalEntityParserCreate(XML_Parser oldParser, const XML_Char *context,
     parser->m_externalEntityRefHandlerArg = oldExternalEntityRefHandlerArg;
   parser->m_defaultExpandInternalEntities = oldDefaultExpandInternalEntities;
   parser->m_ns_triplets = oldns_triplets;
-  parser->m_hash_secret_salt_128 = oldhash_secret_salt_128;
-  parser->m_hash_secret_salt_set = oldhash_secret_salt_set;
+  /* Note that the new parser shares the same hash secret as the root
+     parser, so that dtdCopy, setContext, and copyEntityTable can lookup
+     values from hash tables associated with either parser without us having
+     to worry which hash secrets each table has. Ensure the root parser has an
+     initialized salt before any hash table operations run on the new subparser
+     or shared DTD.
+  */
+  const XML_Parser rootParser = getRootParserOf(oldParser, NULL);
+  ensureHashSaltInitialized(rootParser);
+  parser->m_hash_secret_salt_128 = rootParser->m_hash_secret_salt_128;
+  parser->m_hash_secret_salt_set = rootParser->m_hash_secret_salt_set;
   parser->m_reparseDeferralEnabled = oldReparseDeferralEnabled;
   // NOTE: `m_parentParser`, `m_registrationWithParent` and `m_subParsers`
   //        are initialized by the call to `parserCreate` above.
@@ -1961,6 +1966,7 @@ XML_ExternalEntityParserCreate(XML_Parser oldParser, const XML_Char *context,
     parser->m_processor = externalParEntInitProcessor;
   }
 #endif /* XML_DTD */
+  rootParser->m_hash_secret_salt_locked = true;
   return parser;
 }
 
@@ -2379,8 +2385,10 @@ xmlSetHashSalt(XML_Parser parser, unsigned long hash_salt) {
   const XML_Parser rootParser = getRootParserOf(parser, NULL);
   assert(! rootParser->m_parentParser);
 
-  /* block after XML_Parse()/XML_ParseBuffer() has been called */
-  if (rootParser->m_parsingStatus.parsing != XML_INITIALIZED)
+  /* block after XML_Parse()/XML_ParseBuffer() has been called
+     or after a subparser has been created */
+  if (rootParser->m_parsingStatus.parsing != XML_INITIALIZED
+      || rootParser->m_hash_secret_salt_locked)
     return 0;
 
   const bool usableSalt = (hash_salt != 0); // to remain backwards compatible
@@ -2417,8 +2425,10 @@ XML_SetHashSalt16Bytes(XML_Parser parser, const uint8_t entropy[16]) {
   const XML_Parser rootParser = getRootParserOf(parser, NULL);
   assert(! rootParser->m_parentParser);
 
-  /* block after XML_Parse()/XML_ParseBuffer() has been called */
-  if (rootParser->m_parsingStatus.parsing != XML_INITIALIZED)
+  /* block after XML_Parse()/XML_ParseBuffer() has been called
+     or after a subparser has been created */
+  if (rootParser->m_parsingStatus.parsing != XML_INITIALIZED
+      || rootParser->m_hash_secret_salt_locked)
     return XML_FALSE;
 
   sip_tokey(&(rootParser->m_hash_secret_salt_128), entropy);
