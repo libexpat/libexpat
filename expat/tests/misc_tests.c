@@ -379,8 +379,18 @@ START_TEST(test_misc_utf16le) {
 }
 END_TEST
 
-/* A byte order mark decides; without one, an encoding named out-of-band
- * decides, and is not replaced by a guess from the NUL bytes of the document.
+/* U+1F600, written as escapes on purpose: a \U escape in a narrow string
+   literal cannot be represented in the code page that the Windows CI builds
+   with, and there it is a warning turned into an error (C4566). */
+#ifdef XML_UNICODE_WCHAR_T
+#  define MISC_EMOJI XCS("\U0001F600")
+#else
+#  define MISC_EMOJI "\xF0\x9F\x98\x80"
+#endif
+
+/* A byte order mark decides; without one, an encoding named out-of-band that
+ * fixes a byte order decides, and is not replaced by a guess from the NUL
+ * bytes of the document.  `UTF-16` fixes no byte order, so it keeps the guess.
  * See https://github.com/libexpat/libexpat/issues/1574
  */
 START_TEST(test_misc_protocol_encoding_beats_utf16_detection_issue_1574) {
@@ -395,7 +405,7 @@ START_TEST(test_misc_protocol_encoding_beats_utf16_detection_issue_1574) {
       = "\xFF\xFE<\0q\0>\0\x3D\xD8\x00\xDE<\0/\0q\0>\0";
   static const char utf16be_bom[]
       = "\xFE\xFF\0<\0q\0>\xD8\x3D\xDE\x00\0<\0/\0q\0>";
-  const XML_Char *const emoji = XCS("\U0001F600");
+  const XML_Char *const emoji = MISC_EMOJI;
 
   struct TestCase {
     const char *name;
@@ -427,11 +437,10 @@ START_TEST(test_misc_protocol_encoding_beats_utf16_detection_issue_1574) {
       {"UTF-16LE, UTF-16BE", XCS("UTF-16LE"), utf16be, sizeof(utf16be) - 1,
        XML_ERROR_SYNTAX, NULL},
 
-      /* "UTF-16" without a byte order mark is big-endian (RFC 2781, section
-         4.3), so little-endian input is read as big-endian and is not
-         well-formed. */
+      /* "UTF-16" fixes no byte order, so without a byte order mark its byte
+         order still comes from the initial bytes, and both orders parse. */
       {"UTF-16, UTF-16LE", XCS("UTF-16"), utf16le, sizeof(utf16le) - 1,
-       XML_ERROR_SYNTAX, NULL},
+       XML_ERROR_NONE, emoji},
       {"UTF-16, UTF-16BE", XCS("UTF-16"), utf16be, sizeof(utf16be) - 1,
        XML_ERROR_NONE, emoji},
 
@@ -460,9 +469,10 @@ START_TEST(test_misc_protocol_encoding_beats_utf16_detection_issue_1574) {
        sizeof(utf16be_bom) - 1, XML_ERROR_NONE, emoji},
   };
 
+  CharData storage;
+
   for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
     const struct TestCase *const t = &cases[i];
-    CharData storage;
 
     set_subtest("%s", t->name);
 
@@ -493,6 +503,20 @@ START_TEST(test_misc_protocol_encoding_beats_utf16_detection_issue_1574) {
       parser, utf16le, sizeof(utf16le) - 1, XML_TRUE);
   assert_true(status == XML_STATUS_ERROR);
   assert_true(XML_GetErrorCode(parser) == XML_ERROR_SYNTAX);
+  XML_ParserFree(parser);
+
+  /* Bare "UTF-16" takes the detection path from that entry point too. */
+  set_subtest("XML_SetEncoding, UTF-16 with UTF-16LE bytes");
+  parser = XML_ParserCreate(NULL);
+  assert_true(parser != NULL);
+  assert_true(XML_SetEncoding(parser, XCS("UTF-16")) == XML_STATUS_OK);
+  CharData_Init(&storage);
+  XML_SetUserData(parser, &storage);
+  XML_SetCharacterDataHandler(parser, accumulate_characters);
+  assert_true(XML_Parse64_SINGLE_BYTES(parser, utf16le, sizeof(utf16le) - 1,
+                                       XML_TRUE)
+              == XML_STATUS_OK);
+  CharData_CheckXMLChars(&storage, emoji);
   XML_ParserFree(parser);
 }
 END_TEST
@@ -556,44 +580,52 @@ START_TEST(test_misc_unknown_encoding_handler_used_as_given) {
 }
 END_TEST
 
-/* A text entity keeps its own rules: this change is about the document
- * entity only.  The initial-byte pattern still beats the encoding argument for
- * some arguments and still loses to it for others, exactly as before.  Both
- * directions are pinned here, because a status check alone cannot tell the two
- * readings apart: both are well-formed documents.
+/* An external parsed entity keeps its own rules: this change is about the
+ * document entity only.  The initial-byte pattern still beats the encoding
+ * argument for some arguments and still loses to it for others, exactly as
+ * before.  Both directions are pinned here, because a status check alone
+ * cannot tell the two readings apart: both are well-formed documents.
+ * The probe travels as parser user data; no globals are needed for it.
  */
-static const char g_miscUtf16leEntity[] = "<\0q\0>\0H\0i\0<\0/\0q\0>\0";
-static const XML_Char *g_miscEntityArgument;
-static int g_miscEntityElements;
-static CharData g_miscEntityText;
+struct MiscEntityProbe {
+  const XML_Char *argument;
+  int elements;
+  CharData text;
+};
 
 static void XMLCALL
 miscEntityStartElement(void *userData, const XML_Char *name,
                        const XML_Char **atts) {
-  UNUSED_P(userData);
+  struct MiscEntityProbe *const probe = (struct MiscEntityProbe *)userData;
   UNUSED_P(name);
   UNUSED_P(atts);
-  g_miscEntityElements++;
+  probe->elements++;
+}
+
+static void XMLCALL
+miscEntityCharacterData(void *userData, const XML_Char *s, int len) {
+  struct MiscEntityProbe *const probe = (struct MiscEntityProbe *)userData;
+  CharData_AppendXMLChars(&probe->text, s, len);
 }
 
 static int XMLCALL
 processUtf16leEntityWithArgument(XML_Parser parser, const XML_Char *context,
                                  const XML_Char *base, const XML_Char *systemId,
                                  const XML_Char *publicId) {
+  const char entity[] = "<\0q\0>\0H\0i\0<\0/\0q\0>\0";
+  struct MiscEntityProbe *const probe
+      = (struct MiscEntityProbe *)XML_GetUserData(parser);
   UNUSED_P(base);
   UNUSED_P(systemId);
   UNUSED_P(publicId);
 
   XML_Parser subParser
-      = XML_ExternalEntityParserCreate(parser, context, g_miscEntityArgument);
+      = XML_ExternalEntityParserCreate(parser, context, probe->argument);
   assert_true(subParser != NULL);
-  g_miscEntityElements = 0;
-  CharData_Init(&g_miscEntityText);
-  XML_SetUserData(subParser, &g_miscEntityText);
-  XML_SetCharacterDataHandler(subParser, accumulate_characters);
+  XML_SetUserData(subParser, probe);
+  XML_SetCharacterDataHandler(subParser, miscEntityCharacterData);
   XML_SetStartElementHandler(subParser, miscEntityStartElement);
-  assert_true(XML_Parse64_SINGLE_BYTES(subParser, g_miscUtf16leEntity,
-                                       sizeof(g_miscUtf16leEntity) - 1,
+  assert_true(XML_Parse64_SINGLE_BYTES(subParser, entity, sizeof(entity) - 1,
                                        XML_TRUE)
               == XML_STATUS_OK);
   assert_true(XML_GetErrorCode(subParser) == XML_ERROR_NONE);
@@ -624,22 +656,27 @@ START_TEST(test_misc_external_entity_keeps_utf16_detection) {
       {"UTF-16BE argument wins", XCS("UTF-16BE"), 0, NULL},
   };
 
+  struct MiscEntityProbe probe;
+
   for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
     const struct TestCase *const t = &cases[i];
 
     set_subtest("%s", t->name);
 
-    g_miscEntityArgument = t->argument;
+    probe.argument = t->argument;
+    probe.elements = 0;
+    CharData_Init(&probe.text);
     XML_Parser parser = XML_ParserCreate(NULL);
     assert_true(parser != NULL);
+    XML_SetUserData(parser, &probe);
     XML_SetExternalEntityRefHandler(parser, processUtf16leEntityWithArgument);
     assert_true(XML_Parse64_SINGLE_BYTES(parser, doc, strlen(doc), XML_TRUE)
                 == XML_STATUS_OK);
     XML_ParserFree(parser);
 
-    assert_true(g_miscEntityElements == t->expectedElements);
+    assert_true(probe.elements == t->expectedElements);
     if (t->expectedText != NULL)
-      CharData_CheckXMLChars(&g_miscEntityText, t->expectedText);
+      CharData_CheckXMLChars(&probe.text, t->expectedText);
   }
 }
 END_TEST
