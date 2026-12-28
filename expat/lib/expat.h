@@ -300,7 +300,9 @@ XML_ParserCreateNS(const XML_Char *encoding, XML_Char namespaceSeparator);
    will serve as the namespace separator.
 
    All further memory operations used for the created parser will come from
-   the given suite.
+   the given suite.  All three function pointers of the suite must be
+   non-NULL; a suite with any NULL function pointer is rejected and
+   NULL is returned.
 */
 XMLPARSEAPI(XML_Parser)
 XML_ParserCreate_MM(const XML_Char *encoding,
@@ -749,6 +751,8 @@ XML_UseParserAsHandlerArg(XML_Parser parser);
    Note: If XML_DTD is not defined when Expat is compiled, returns
      XML_ERROR_FEATURE_REQUIRES_XML_DTD.
    Note: If parser == NULL, returns XML_ERROR_INVALID_ARGUMENT.
+   Note: If useDTD is neither XML_TRUE nor XML_FALSE, returns
+     XML_ERROR_INVALID_ARGUMENT.
 */
 XMLPARSEAPI(enum XML_Error)
 XML_UseForeignDTD(XML_Parser parser, XML_Bool useDTD);
@@ -868,6 +872,7 @@ typedef struct {
 
 /* Returns status of parser with respect to being initialized, parsing,
    finished, or suspended and processing the final buffer.
+   Note: If parser == NULL or status == NULL, the function does nothing.
    XXX XML_Parse() and XML_ParseBuffer() should return XML_ParsingStatus,
    XXX with XML_FINISHED_OK or XML_FINISHED_ERROR replacing XML_FINISHED
 */
@@ -923,6 +928,8 @@ enum XML_ParamEntityParsing {
    Note: If XML_SetParamEntityParsing is called after XML_Parse or
       XML_ParseBuffer, then it has no effect and will always return 0.
    Note: If parser == NULL, the function will do nothing and return 0.
+   Note: If parsing is not one of the enum XML_ParamEntityParsing
+     values, the function will do nothing and return 0.
 */
 XMLPARSEAPI(int)
 XML_SetParamEntityParsing(XML_Parser parser,

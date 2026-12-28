@@ -850,6 +850,11 @@ struct XML_ParserStruct {
 #endif
   struct sipkey m_hash_secret_salt_128;
   XML_Bool m_hash_secret_salt_set;
+  /* Only meaningful on the root parser: set once any parser of the
+     family (root or subparser) has started parsing, at which point
+     the family-wide hash secret salt must no longer change because
+     shared hash tables may already be keyed by it. */
+  bool m_familyParsingStarted;
 #if XML_GE == 1
   ACCOUNTING m_accounting;
   MALLOC_TRACKER m_alloc_tracker;
@@ -1310,13 +1315,26 @@ callProcessor(XML_Parser parser, const char *start, const char *end,
   return ret;
 }
 
+/* Mark the whole parser family as having started parsing and make
+   sure the family-wide hash secret salt exists.  This must happen
+   even when a subparser parses before its root parser, so that such
+   a subparser does not run with a predictable all-zero salt and so
+   that the salt cannot be replaced afterwards (see the hash salt
+   setters). */
+static void
+noteFamilyParsingStarted(XML_Parser parser) {
+  const XML_Parser rootParser = getRootParserOf(parser, NULL);
+  if (rootParser->m_hash_secret_salt_set != XML_TRUE) {
+    rootParser->m_hash_secret_salt_128 = generate_hash_secret_salt();
+    rootParser->m_hash_secret_salt_set = XML_TRUE;
+  }
+  rootParser->m_familyParsingStarted = true;
+}
+
 static XML_Bool /* only valid for root parser */
 startParsing(XML_Parser parser) {
   /* hash functions must be initialized before setContext() is called */
-  if (parser->m_hash_secret_salt_set != XML_TRUE) {
-    parser->m_hash_secret_salt_128 = generate_hash_secret_salt();
-    parser->m_hash_secret_salt_set = XML_TRUE;
-  }
+  noteFamilyParsingStarted(parser);
   if (parser->m_ns) {
     /* implicit context only set for root parser, since child
        parsers (i.e. external entity parsers) will inherit it
@@ -1386,6 +1404,15 @@ parserCreate(const XML_Char *encodingName,
              const XML_Memory_Handling_Suite *memsuite, const XML_Char *nameSep,
              DTD *dtd, XML_Parser parentParser) {
   XML_Parser parser = NULL;
+
+  /* A memory handling suite with any NULL function pointer cannot
+     be used safely: every allocation, reallocation and free of the
+     parser would call through it.  Reject such suites up front
+     instead of crashing on first use. */
+  if (memsuite != NULL
+      && (memsuite->malloc_fcn == NULL || memsuite->realloc_fcn == NULL
+          || memsuite->free_fcn == NULL))
+    return NULL;
 
 #if XML_GE == 1
   const size_t increase
@@ -1651,6 +1678,7 @@ parserInit(XML_Parser parser, const XML_Char *encodingName, bool isReset) {
   parser->m_hash_secret_salt_128.k[0] = 0;
   parser->m_hash_secret_salt_128.k[1] = 0;
   parser->m_hash_secret_salt_set = XML_FALSE;
+  parser->m_familyParsingStarted = false;
 
 #if XML_GE == 1
   parser->m_accounting.countBytesDirect = 0;
@@ -2082,6 +2110,8 @@ enum XML_Error XMLCALL
 XML_UseForeignDTD(XML_Parser parser, XML_Bool useDTD) {
   if (parser == NULL)
     return XML_ERROR_INVALID_ARGUMENT;
+  if (useDTD != XML_TRUE && useDTD != XML_FALSE)
+    return XML_ERROR_INVALID_ARGUMENT;
 #ifdef XML_DTD
   /* block after XML_Parse()/XML_ParseBuffer() has been called */
   if (parserBusy(parser))
@@ -2358,6 +2388,14 @@ XML_SetParamEntityParsing(XML_Parser parser,
                           enum XML_ParamEntityParsing peParsing) {
   if (parser == NULL)
     return 0;
+  /* Reject values outside the enum: the stored value is tested both
+     for truthiness and for equality with specific enumerators, so
+     an out-of-range value would behave inconsistently (e.g. like
+     XML_PARAM_ENTITY_PARSING_ALWAYS for standalone documents). */
+  if (peParsing != XML_PARAM_ENTITY_PARSING_NEVER
+      && peParsing != XML_PARAM_ENTITY_PARSING_UNLESS_STANDALONE
+      && peParsing != XML_PARAM_ENTITY_PARSING_ALWAYS)
+    return 0;
   /* block after XML_Parse()/XML_ParseBuffer() has been called */
   if (parserBusy(parser))
     return 0;
@@ -2379,8 +2417,12 @@ xmlSetHashSalt(XML_Parser parser, unsigned long hash_salt) {
   const XML_Parser rootParser = getRootParserOf(parser, NULL);
   assert(! rootParser->m_parentParser);
 
-  /* block after XML_Parse()/XML_ParseBuffer() has been called */
-  if (rootParser->m_parsingStatus.parsing != XML_INITIALIZED)
+  /* Block after XML_Parse()/XML_ParseBuffer() has been called on
+     any parser of the family: the root parser may still be
+     XML_INITIALIZED when a subparser parsed first, but shared hash
+     tables may already be keyed by the current salt. */
+  if (rootParser->m_parsingStatus.parsing != XML_INITIALIZED
+      || rootParser->m_familyParsingStarted)
     return 0;
 
   const bool usableSalt = (hash_salt != 0); // to remain backwards compatible
@@ -2417,8 +2459,10 @@ XML_SetHashSalt16Bytes(XML_Parser parser, const uint8_t entropy[16]) {
   const XML_Parser rootParser = getRootParserOf(parser, NULL);
   assert(! rootParser->m_parentParser);
 
-  /* block after XML_Parse()/XML_ParseBuffer() has been called */
-  if (rootParser->m_parsingStatus.parsing != XML_INITIALIZED)
+  /* Block after XML_Parse()/XML_ParseBuffer() has been called on
+     any parser of the family (see xmlSetHashSalt). */
+  if (rootParser->m_parsingStatus.parsing != XML_INITIALIZED
+      || rootParser->m_familyParsingStarted)
     return XML_FALSE;
 
   sip_tokey(&(rootParser->m_hash_secret_salt_128), entropy);
@@ -2556,6 +2600,8 @@ XML_Parse64(XML_Parser parser, const char *s, size_t len, XML_Bool isFinal) {
       parser->m_errorCode = XML_ERROR_NO_MEMORY;
       return XML_STATUS_ERROR;
     }
+    if (parser->m_parentParser != NULL)
+      noteFamilyParsingStarted(parser);
     EXPAT_FALLTHROUGH;
   default:
     parser->m_parsingStatus.parsing = XML_PARSING;
@@ -2827,6 +2873,8 @@ XML_ParseBuffer64(XML_Parser parser, size_t len, XML_Bool isFinal) {
       parser->m_errorCode = XML_ERROR_NO_MEMORY;
       return XML_STATUS_ERROR;
     }
+    if (parser->m_parentParser != NULL)
+      noteFamilyParsingStarted(parser);
     EXPAT_FALLTHROUGH;
   default:
     parser->m_parsingStatus.parsing = XML_PARSING;
@@ -3113,9 +3161,8 @@ XML_ResumeParser(XML_Parser parser) {
 
 void XMLCALL
 XML_GetParsingStatus(XML_Parser parser, XML_ParsingStatus *status) {
-  if (parser == NULL)
+  if (parser == NULL || status == NULL)
     return;
-  assert(status != NULL);
   *status = parser->m_parsingStatus;
 }
 

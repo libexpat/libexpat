@@ -63,6 +63,7 @@
 #include <limits.h>   // ULONG_MAX
 #include <stdbool.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 
@@ -7864,6 +7865,85 @@ START_TEST(test_suspend_from_outside_handlers) {
 }
 END_TEST
 
+START_TEST(test_parser_create_mm_incomplete_memsuite) {
+  // A suite with any NULL function pointer must be rejected with
+  // NULL instead of crashing when the missing function is called.
+  const XML_Memory_Handling_Suite suites[] = {
+      {NULL, NULL, NULL},
+      {NULL, realloc, free},
+      {malloc, NULL, free},
+      {malloc, realloc, NULL},
+  };
+  for (size_t i = 0; i < sizeof(suites) / sizeof(suites[0]); i++) {
+    XML_Parser parser = XML_ParserCreate_MM(NULL, &suites[i], NULL);
+    assert_true(parser == NULL);
+  }
+
+  // A complete suite still works.
+  const XML_Memory_Handling_Suite complete = {malloc, realloc, free};
+  XML_Parser parser = XML_ParserCreate_MM(NULL, &complete, NULL);
+  assert_true(parser != NULL);
+  assert_true(XML_Parse(parser, "<doc/>", 6, XML_TRUE) == XML_STATUS_OK);
+  XML_ParserFree(parser);
+}
+END_TEST
+
+START_TEST(test_get_parsing_status_null_status) {
+  // Must not dereference a NULL status pointer (in release builds
+  // this used to segfault; only an assert() guarded it).
+  XML_GetParsingStatus(g_parser, NULL);
+  XML_GetParsingStatus(NULL, NULL);
+
+  XML_ParsingStatus status;
+  XML_GetParsingStatus(g_parser, &status);
+  assert_true(status.parsing == XML_INITIALIZED);
+}
+END_TEST
+
+START_TEST(test_invalid_enum_arguments) {
+  // Out-of-range enum/bool values must be rejected, not stored.
+  assert_true(
+      XML_SetParamEntityParsing(g_parser, (enum XML_ParamEntityParsing)99)
+      == 0);
+  assert_true(
+      XML_SetParamEntityParsing(g_parser, (enum XML_ParamEntityParsing) - 1)
+      == 0);
+  assert_true(XML_UseForeignDTD(g_parser, (XML_Bool)99)
+              == XML_ERROR_INVALID_ARGUMENT);
+}
+END_TEST
+
+START_TEST(test_hash_salt_locked_after_subparser_parsed) {
+  const uint8_t entropy[16] = {'0', '1', '2', '3', '4', '5', '6', '7',
+                               '8', '9', 'a', 'b', 'c', 'd', 'e', 'f'};
+  XML_Parser root = XML_ParserCreate(NULL);
+  assert_true(root != NULL);
+
+  // Setting the salt is fine before any parser of the family parses,
+  // including through a subparser.
+  XML_Parser sub = XML_ExternalEntityParserCreate(root, XCS("ctx"), NULL);
+  assert_true(sub != NULL);
+  assert_true(XML_SetHashSalt16Bytes(sub, entropy) == XML_TRUE);
+
+  // Let the subparser parse first, while the root parser is still
+  // XML_INITIALIZED.
+  const char *const text = "<doc/>";
+  assert_true(XML_Parse(sub, text, (int)strlen(text), XML_TRUE)
+              == XML_STATUS_OK);
+  XML_ParserFree(sub);
+
+  // Parsing has started in the family, so the family-wide salt must
+  // no longer change even though the root parser itself has not
+  // parsed yet.
+  assert_true(XML_SetHashSalt16Bytes(root, entropy) == XML_FALSE);
+
+  // The root parser still parses normally afterwards.
+  assert_true(XML_Parse(root, text, (int)strlen(text), XML_TRUE)
+              == XML_STATUS_OK);
+  XML_ParserFree(root);
+}
+END_TEST
+
 START_TEST(test_empty_ext_param_entity_in_value) {
   const char *text = "<!DOCTYPE r SYSTEM \"ext.dtd\"><r/>";
   ExtOption options[] = {
@@ -8183,4 +8263,8 @@ make_basic_test_case(Suite *s) {
   tcase_add_test(tc_basic, test_bypass_heuristic_when_close_to_bufsize);
   tcase_add_test(tc_basic, test_varying_buffer_fills);
   tcase_add_test(tc_basic, test_suspend_from_outside_handlers);
+  tcase_add_test(tc_basic, test_parser_create_mm_incomplete_memsuite);
+  tcase_add_test(tc_basic, test_get_parsing_status_null_status);
+  tcase_add_test(tc_basic, test_invalid_enum_arguments);
+  tcase_add_test(tc_basic, test_hash_salt_locked_after_subparser_parsed);
 }
