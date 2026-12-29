@@ -595,6 +595,51 @@ START_TEST(test_not_utf16) {
 }
 END_TEST
 
+/* Test that a UTF-8 BOM conflicts with a different declared encoding */
+START_TEST(test_bom_encoding_mismatch) {
+  const char *const mismatched_cases[] = {
+      "\xEF\xBB\xBF<?xml version='1.0' encoding='iso-8859-1'?><a/>",
+      "\xEF\xBB\xBF<?xml version='1.0' encoding='us-ascii'?><a/>",
+      "\xEF\xBB\xBF<?xml version='1.0' encoding='unknown-encoding'?><a/>",
+  };
+  const char *const matching
+      = "\xEF\xBB\xBF<?xml version='1.0' encoding='utf-8'?><a/>";
+  const char *const latin1 = "<?xml version='1.0' encoding='iso-8859-1'?><a/>";
+  XML_Parser parser = XML_ParserCreate(NULL);
+
+  assert_true(parser != NULL);
+  for (size_t i = 0; i < sizeof(mismatched_cases) / sizeof(mismatched_cases[0]);
+       ++i) {
+    assert_true(XML_Parse_SINGLE_BYTES(parser, mismatched_cases[i],
+                                       (int)strlen(mismatched_cases[i]),
+                                       XML_TRUE)
+                == XML_STATUS_ERROR);
+    assert_true(XML_GetErrorCode(parser) == XML_ERROR_INCORRECT_ENCODING);
+    XML_ParserReset(parser, NULL);
+  }
+
+  /* Matching UTF-8 declaration with UTF-8 BOM is accepted */
+  if (XML_Parse_SINGLE_BYTES(parser, matching, (int)strlen(matching), XML_TRUE)
+      == XML_STATUS_ERROR)
+    xml_failure(parser);
+
+  /* Resetting the parser clears the remembered BOM flag */
+  XML_ParserReset(parser, NULL);
+  if (XML_Parse_SINGLE_BYTES(parser, latin1, (int)strlen(latin1), XML_TRUE)
+      == XML_STATUS_ERROR)
+    xml_failure(parser);
+
+  /* Explicit protocol encoding still overrides the XML declaration */
+  XML_ParserReset(parser, XCS("utf-8"));
+  if (XML_Parse_SINGLE_BYTES(parser, mismatched_cases[0],
+                             (int)strlen(mismatched_cases[0]), XML_TRUE)
+      == XML_STATUS_ERROR)
+    xml_failure(parser);
+
+  XML_ParserFree(parser);
+}
+END_TEST
+
 /* Test that an unknown encoding is rejected */
 START_TEST(test_bad_encoding) {
   const char *text = "<doc>Hi</doc>";
@@ -1231,6 +1276,28 @@ START_TEST(test_ext_entity_set_bom) {
 
   XML_SetExternalEntityRefHandler(g_parser, external_entity_loader);
   run_ext_character_check(text, &test_data, expected);
+}
+END_TEST
+
+/* Test UTF-8 BOM with a different declared encoding in an external entity */
+START_TEST(test_ext_entity_bom_encoding_mismatch) {
+  const char *text = "<!DOCTYPE doc [\n"
+                     "  <!ENTITY en SYSTEM 'http://example.org/dummy.ent'>\n"
+                     "]>\n"
+                     "<doc>&en;</doc>";
+  ExtFaults fault = {"\xEF\xBB\xBF" /* BOM */
+                     "<?xml encoding='iso-8859-1'?>a",
+                     "UTF-8 BOM with ISO-8859-1 not faulted", NULL,
+                     XML_ERROR_INCORRECT_ENCODING};
+
+  XML_Parser parser = XML_ParserCreate(NULL);
+  assert_true(parser != NULL);
+  XML_SetExternalEntityRefHandler(parser, external_entity_faulter);
+  XML_SetUserData(parser, &fault);
+  assert_true(XML_Parse_SINGLE_BYTES(parser, text, (int)strlen(text), XML_TRUE)
+              == XML_STATUS_ERROR);
+  assert_true(XML_GetErrorCode(parser) == XML_ERROR_EXTERNAL_ENTITY_HANDLING);
+  XML_ParserFree(parser);
 }
 END_TEST
 
@@ -7907,6 +7974,7 @@ make_basic_test_case(Suite *s) {
   tcase_add_test(tc_basic, test_utf16);
   tcase_add_test(tc_basic, test_utf16_le_epilog_newline);
   tcase_add_test(tc_basic, test_not_utf16);
+  tcase_add_test(tc_basic, test_bom_encoding_mismatch);
   tcase_add_test(tc_basic, test_bad_encoding);
   tcase_add_test(tc_basic, test_latin1_umlauts);
   tcase_add_test(tc_basic, test_long_utf8_character);
@@ -7942,6 +8010,8 @@ make_basic_test_case(Suite *s) {
   tcase_add_test__ifdef_xml_dtd(tc_basic, test_ext_entity_set_encoding);
   tcase_add_test__ifdef_xml_dtd(tc_basic, test_ext_entity_no_handler);
   tcase_add_test__ifdef_xml_dtd(tc_basic, test_ext_entity_set_bom);
+  tcase_add_test__ifdef_xml_dtd(tc_basic,
+                                test_ext_entity_bom_encoding_mismatch);
   tcase_add_test__ifdef_xml_dtd(tc_basic, test_ext_entity_bad_encoding);
   tcase_add_test__ifdef_xml_dtd(tc_basic, test_ext_entity_bad_encoding_2);
   tcase_add_test(tc_basic, test_wfc_undeclared_entity_unread_external_subset);

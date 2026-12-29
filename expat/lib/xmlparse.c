@@ -791,6 +791,7 @@ struct XML_ParserStruct {
   const XML_Char *m_protocolEncodingName;
   bool m_ns;
   bool m_ns_triplets;
+  bool m_bom;
   void *m_unknownEncodingMem;
   void *m_unknownEncodingData;
   void *m_unknownEncodingHandlerData;
@@ -1574,6 +1575,7 @@ parserInit(XML_Parser parser, const XML_Char *encodingName, bool isReset) {
   }
   parser->m_curBase = NULL;
   XmlInitEncoding(&parser->m_initEncoding, &parser->m_encoding, NULL);
+  parser->m_bom = false;
   parser->m_userData = NULL;
   parser->m_handlerArg = NULL;
   parser->m_startElementHandler = NULL;
@@ -3890,6 +3892,7 @@ externalEntityInitProcessor2(XML_Parser parser, const char *start,
   int tok = XmlContentTok(parser->m_encoding, start, end, &next, parser->m_ns);
   switch (tok) {
   case XML_TOK_BOM:
+    parser->m_bom = true;
 #if XML_GE == 1
     if (! accountingDiffTolerated(parser, tok, start, next, __LINE__,
                                   XML_ACCOUNT_DIRECT)) {
@@ -5636,10 +5639,10 @@ processXmlDecl(XML_Parser parser, int isGeneralTextEntity, const char *s,
       /* Check that the specified encoding does not conflict with what
        * the parser has already deduced.  Do we have the same number
        * of bytes in the smallest representation of a character?  If
-       * this is UTF-16, is it the same endianness?
+       * this is UTF-16 or a BOM was seen, is it the exact same encoding?
        */
       if (newEncoding->minBytesPerChar != parser->m_encoding->minBytesPerChar
-          || (newEncoding->minBytesPerChar == 2
+          || ((newEncoding->minBytesPerChar == 2 || parser->m_bom)
               && newEncoding != parser->m_encoding)) {
         parser->m_eventPtr = encodingName;
         return XML_ERROR_INCORRECT_ENCODING;
@@ -5647,6 +5650,10 @@ processXmlDecl(XML_Parser parser, int isGeneralTextEntity, const char *s,
       parser->m_encoding = newEncoding;
     } else if (encodingName) {
       enum XML_Error result;
+      if (parser->m_bom) {
+        parser->m_eventPtr = encodingName;
+        return XML_ERROR_INCORRECT_ENCODING;
+      }
       if (! storedEncName) {
         storedEncName = poolStoreString(
             &parser->m_temp2Pool, parser->m_encoding, encodingName,
@@ -5806,6 +5813,7 @@ entityValueInitProcessor(XML_Parser parser, const char *s, const char *end,
        is not valid to have multiple BOMs.
     */
     else if (tok == XML_TOK_BOM) {
+      parser->m_bom = true;
 #  if XML_GE == 1
       if (! accountingDiffTolerated(parser, tok, s, next, __LINE__,
                                     XML_ACCOUNT_DIRECT)) {
@@ -5860,6 +5868,7 @@ externalParEntProcessor(XML_Parser parser, const char *s, const char *end,
      account for the BOM bytes.
   */
   else if (tok == XML_TOK_BOM) {
+    parser->m_bom = true;
     if (! accountingDiffTolerated(parser, tok, s, next, __LINE__,
                                   XML_ACCOUNT_DIRECT)) {
       accountingOnAbort(parser, 0, __LINE__);
@@ -7036,6 +7045,7 @@ doProlog(XML_Parser parser, const ENCODING *enc, const char *s, const char *end,
     case XML_ROLE_NONE:
       switch (tok) {
       case XML_TOK_BOM:
+        parser->m_bom = true;
         handleDefault = XML_FALSE;
         break;
       }
