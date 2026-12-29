@@ -1918,6 +1918,58 @@ START_TEST(test_misc_shared_dtd_robustness_tree) {
 }
 END_TEST
 
+START_TEST(test_misc_shared_dtd_robustness_grandchild) {
+  // Speed things up, the test does not use `XML_Parser`.
+  if (g_chunkSize != 0
+#if defined(XML_TESTING)
+      || g_reparseDeferralEnabledDefault
+#endif
+  )
+    return;
+
+#if defined(XML_DTD)
+  const bool bools[] = {false, true};
+  for (size_t i = 0; i < sizeof(bools) / sizeof(bools[0]); i++) {
+    const bool useBufferApi = bools[i];
+
+    XML_Parser p1 = XML_ParserCreate(NULL);
+    assert_true(p1 != NULL);
+
+    XML_Parser p12 = XML_ExternalEntityParserCreate(p1, NULL, NULL);
+    assert_true(p12 != NULL);
+
+    XML_Parser p13 = XML_ExternalEntityParserCreate(p1, NULL, NULL);
+    assert_true(p13 != NULL);
+
+    // A grandchild without siblings of its own: the busy parser below is
+    // its uncle, neither its parent nor its sibling.
+    XML_Parser p121 = XML_ExternalEntityParserCreate(p12, NULL, NULL);
+    assert_true(p121 != NULL);
+
+    if (useBufferApi) {
+      assert_true(XML_GetBuffer64(p13, 1) != NULL);
+      assert_true(XML_GetBuffer64(p121, 1) != NULL);
+      assert_true(XML_ParseBuffer64(p13, 0, /*isFinal=*/XML_FALSE)
+                  == XML_STATUS_OK);
+      assert_true(XML_ParseBuffer64(p121, 0, /*isFinal=*/XML_FALSE)
+                  == XML_STATUS_ERROR);
+    } else {
+      assert_true(XML_Parse64(p13, "", 0, /*isFinal=*/XML_FALSE)
+                  == XML_STATUS_OK);
+      assert_true(XML_Parse64(p121, "", 0, /*isFinal=*/XML_FALSE)
+                  == XML_STATUS_ERROR);
+    }
+    assert_true(XML_GetErrorCode(p121) == XML_ERROR_NOT_SAFE_TO_START);
+
+    XML_ParserFree(p121);
+    XML_ParserFree(p13);
+    XML_ParserFree(p12);
+    XML_ParserFree(p1);
+  }
+#endif
+}
+END_TEST
+
 // Idea by Myagmartseren (team Kheshig)
 static int
 feedExternalEntityText(XML_Parser parser, const XML_Char *context,
@@ -2058,5 +2110,6 @@ make_miscellaneous_test_case(Suite *s) {
   tcase_add_test(tc_misc, test_misc_free_parent_with_subparsers);
   tcase_add_test(tc_misc, test_misc_shared_dtd_robustness_linear);
   tcase_add_test(tc_misc, test_misc_shared_dtd_robustness_tree);
+  tcase_add_test(tc_misc, test_misc_shared_dtd_robustness_grandchild);
   tcase_add_test(tc_misc, test_misc_nested_element_false_positive);
 }
