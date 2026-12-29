@@ -2443,17 +2443,32 @@ isAnyParserSharingTheDtdBusy(XML_Parser givenParser) {
   assert(givenParser != NULL);
 
   // Is this parser worthy of a closer look?
-  if (givenParser->m_dtd == NULL || givenParser->m_parentParser == NULL
-      || (givenParser->m_registrationWithParent->prev == NULL
-          && givenParser->m_registrationWithParent->next == NULL))
+  if (givenParser->m_dtd == NULL) {
     return false;
+  }
+
+  if (givenParser->m_subParsers == NULL) {
+    bool onlyAncestorsAndSelf = true;
+    for (XML_Parser ancestor = givenParser;
+         ancestor->m_parentParser != NULL;
+         ancestor = ancestor->m_parentParser) {
+      if (ancestor->m_registrationWithParent->prev != NULL
+          || ancestor->m_registrationWithParent->next != NULL) {
+        onlyAncestorsAndSelf = false;
+        break;
+      }
+    }
+    if (onlyAncestorsAndSelf) {
+      return false;
+    }
+  }
 
   // Create a queue and initialize it
   ParserPlusLinks *const initTask
       = MALLOC(givenParser, sizeof(ParserPlusLinks));
   if (! initTask)
     return true;
-  initTask->parser = givenParser->m_parentParser;
+  initTask->parser = getRootParserOf(givenParser, NULL);
   initTask->prev = NULL;
   initTask->next = NULL;
   ParserPlusLinks *queueHead = initTask;
@@ -2473,8 +2488,15 @@ isAnyParserSharingTheDtdBusy(XML_Parser givenParser) {
     FREE(givenParser, task);
 
     // Inspect this parser for being active and sharing a DTD
-    if (currentParser != givenParser
-        && currentParser != givenParser->m_parentParser
+    bool isAncestor = false;
+    for (XML_Parser ancestor = givenParser->m_parentParser; ancestor != NULL;
+         ancestor = ancestor->m_parentParser) {
+      if (ancestor == currentParser) {
+        isAncestor = true;
+        break;
+      }
+    }
+    if (currentParser != givenParser && ! isAncestor
         && (uintptr_t)currentParser->m_dtd == (uintptr_t)givenParser->m_dtd
         && parserBusy(currentParser)) {
       // An active parser was found, we can save looking for more
