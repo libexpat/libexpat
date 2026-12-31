@@ -3312,13 +3312,19 @@ XML_DefaultCurrent(XML_Parser parser) {
   if (parser == NULL || ! isCalledFromInsideHandler(parser))
     return;
   if (parser->m_defaultHandler) {
-    if (parser->m_openInternalEntities)
+    if (parser->m_openInternalEntities) {
+      if (parser->m_openInternalEntities->internalEventPtr == NULL
+          || parser->m_openInternalEntities->internalEventEndPtr == NULL)
+        return;
       reportDefault(parser, parser->m_internalEncoding,
                     parser->m_openInternalEntities->internalEventPtr,
                     parser->m_openInternalEntities->internalEventEndPtr);
-    else
+    } else {
+      if (parser->m_eventPtr == NULL || parser->m_eventEndPtr == NULL)
+        return;
       reportDefault(parser, parser->m_encoding, parser->m_eventPtr,
                     parser->m_eventEndPtr);
+    }
   }
 }
 

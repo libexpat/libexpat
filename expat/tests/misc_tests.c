@@ -1153,6 +1153,55 @@ END_TEST
 
 typedef struct {
   XML_Parser parser;
+  int defaultCallCount;
+} DefaultCurrentUnknownEncodingData;
+
+static void XMLCALL
+default_current_unknown_encoding_default_handler(void *userData,
+                                                 const XML_Char *s, int len) {
+  DefaultCurrentUnknownEncodingData *const data = userData;
+  UNUSED_P(s);
+  UNUSED_P(len);
+  data->defaultCallCount++;
+}
+
+static int XMLCALL
+default_current_unknown_encoding_handler(void *userData, const XML_Char *name,
+                                         XML_Encoding *info) {
+  DefaultCurrentUnknownEncodingData *const data = userData;
+  UNUSED_P(name);
+
+  for (int i = 0; i < 256; i++)
+    info->map[i] = i;
+  info->data = userData;
+  info->convert = NULL;
+  info->release = NULL;
+  // At this point the parser has not resolved its encoding or token yet.
+  XML_DefaultCurrent(data->parser);
+  return XML_STATUS_OK;
+}
+
+START_TEST(test_misc_default_current_in_unknown_encoding_handler) {
+  const char *const doc = "<doc/>";
+  XML_Parser parser = XML_ParserCreate(XCS("x-default-current"));
+  DefaultCurrentUnknownEncodingData data = {parser, 0};
+
+  assert_true(parser != NULL);
+  XML_SetUserData(parser, &data);
+  XML_SetUnknownEncodingHandler(
+      parser, default_current_unknown_encoding_handler, &data);
+  XML_SetDefaultHandler(parser,
+                        default_current_unknown_encoding_default_handler);
+  XML_SetStartElementHandler(parser, dummy_start_element);
+  assert_true(XML_Parse(parser, doc, (int)strlen(doc), /*isFinal=*/XML_TRUE)
+              == XML_STATUS_OK);
+  assert_true(data.defaultCallCount == 0);
+  XML_ParserFree(parser);
+}
+END_TEST
+
+typedef struct {
+  XML_Parser parser;
   int releaseCallCount;
   uint64_t lineAtRelease;
 } EncodingReleaseData;
@@ -2038,6 +2087,8 @@ make_miscellaneous_test_case(Suite *s) {
   tcase_add_test(tc_misc, test_misc_calls_forbidden_from_handlers);
   tcase_add_test(tc_misc, test_misc_resume_parser_forbidden_from_handler);
   tcase_add_test(tc_misc, test_misc_unknown_encoding_callbacks_protected);
+  tcase_add_test(tc_misc,
+                 test_misc_default_current_in_unknown_encoding_handler);
   tcase_add_test(tc_misc,
                  test_misc_unknown_encoding_release_getter_parser_free);
   tcase_add_test(tc_misc,
