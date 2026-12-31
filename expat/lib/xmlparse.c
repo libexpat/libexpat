@@ -797,6 +797,7 @@ struct XML_ParserStruct {
   // Application callback invoked by callUnknownEncodingConvert.
   int(XMLCALL *m_unknownEncodingConvert)(void *, const char *);
   void(XMLCALL *m_unknownEncodingRelease)(void *);
+  bool m_inUnknownEncodingRelease;
   PROLOG_STATE m_prologState;
   Processor *m_processor;
   enum XML_Error m_errorCode;
@@ -1229,9 +1230,14 @@ isCalledFromInsideHandler(XML_Parser parser) {
 
 static void
 callUnknownEncodingRelease(XML_Parser parser) {
+  /* The callback may be invoked while the parser is being reset or freed.
+     Creating a subparser now would escape the subparser checks performed
+     before the callback ran, so reject such creation while in the callback. */
+  parser->m_inUnknownEncodingRelease = true;
   beforeHandler(parser);
   parser->m_unknownEncodingRelease(parser->m_unknownEncodingData);
   afterHandler(parser);
+  parser->m_inUnknownEncodingRelease = false;
   parser->m_unknownEncodingRelease = NULL;
   parser->m_unknownEncodingData = NULL;
 }
@@ -1637,6 +1643,7 @@ parserInit(XML_Parser parser, const XML_Char *encodingName, bool isReset) {
   parser->m_unknownEncodingMem = NULL;
   parser->m_unknownEncodingConvert = NULL;
   parser->m_unknownEncodingRelease = NULL;
+  parser->m_inUnknownEncodingRelease = false;
   parser->m_unknownEncodingData = NULL;
   parser->m_parsingStatus.parsing = XML_INITIALIZED;
   parser->m_parsingStatus.finalBuffer = XML_FALSE;
@@ -1838,7 +1845,7 @@ XML_ExternalEntityParserCreate(XML_Parser oldParser, const XML_Char *context,
   XML_Bool oldReparseDeferralEnabled;
 
   /* Validate the oldParser parameter before we pull everything out of it */
-  if (oldParser == NULL)
+  if (oldParser == NULL || oldParser->m_inUnknownEncodingRelease)
     return NULL;
 
   /* Stash the original parser contents on the stack */

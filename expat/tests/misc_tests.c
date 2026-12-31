@@ -1154,6 +1154,72 @@ END_TEST
 typedef struct {
   XML_Parser parser;
   int releaseCallCount;
+  int subParserAttemptCount;
+} ReleaseSubParserData;
+
+static void XMLCALL
+release_subparser_encoding_release(void *userData) {
+  ReleaseSubParserData *const data = userData;
+  data->releaseCallCount++;
+  data->subParserAttemptCount++;
+  // The parser is being reset or freed, so creating a subparser would
+  // outlive the parent parser or have its shared DTD state discarded.
+  assert_true(XML_ExternalEntityParserCreate(data->parser, NULL, NULL) == NULL);
+}
+
+static int XMLCALL
+release_subparser_encoding_handler(void *userData, const XML_Char *name,
+                                   XML_Encoding *info) {
+  UNUSED_P(name);
+
+  for (int i = 0; i < 256; i++)
+    info->map[i] = i;
+  info->data = userData;
+  info->convert = NULL;
+  info->release = release_subparser_encoding_release;
+  return XML_STATUS_OK;
+}
+
+static void
+run_unknown_encoding_release_subparser_test(bool resetParser) {
+  const char *const doc
+      = "<?xml version='1.0' encoding='release-subparser'?><doc/>";
+  XML_Parser parser = XML_ParserCreate(NULL);
+  ReleaseSubParserData data = {parser, 0, 0};
+
+  assert_true(parser != NULL);
+  XML_SetUnknownEncodingHandler(parser, release_subparser_encoding_handler,
+                                &data);
+  assert_true(XML_Parse(parser, doc, (int)strlen(doc), /*isFinal=*/XML_TRUE)
+              == XML_STATUS_OK);
+  assert_true(data.releaseCallCount == 0);
+
+  if (resetParser) {
+    const char *const plainDoc = "<doc/>";
+    assert_true(XML_ParserReset(parser, NULL) == XML_TRUE);
+    assert_true(XML_Parse(parser, plainDoc, (int)strlen(plainDoc),
+                          /*isFinal=*/XML_TRUE)
+                == XML_STATUS_OK);
+  }
+  XML_ParserFree(parser);
+
+  assert_true(data.releaseCallCount == 1);
+  assert_true(data.subParserAttemptCount == 1);
+}
+
+START_TEST(test_misc_unknown_encoding_release_parser_free) {
+  run_unknown_encoding_release_subparser_test(false);
+}
+END_TEST
+
+START_TEST(test_misc_unknown_encoding_release_parser_reset) {
+  run_unknown_encoding_release_subparser_test(true);
+}
+END_TEST
+
+typedef struct {
+  XML_Parser parser;
+  int releaseCallCount;
   uint64_t lineAtRelease;
 } EncodingReleaseData;
 
@@ -2038,6 +2104,8 @@ make_miscellaneous_test_case(Suite *s) {
   tcase_add_test(tc_misc, test_misc_calls_forbidden_from_handlers);
   tcase_add_test(tc_misc, test_misc_resume_parser_forbidden_from_handler);
   tcase_add_test(tc_misc, test_misc_unknown_encoding_callbacks_protected);
+  tcase_add_test(tc_misc, test_misc_unknown_encoding_release_parser_free);
+  tcase_add_test(tc_misc, test_misc_unknown_encoding_release_parser_reset);
   tcase_add_test(tc_misc,
                  test_misc_unknown_encoding_release_getter_parser_free);
   tcase_add_test(tc_misc,
