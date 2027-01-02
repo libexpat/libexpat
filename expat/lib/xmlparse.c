@@ -9867,7 +9867,7 @@ build_model(XML_Parser parser) {
         return NULL;
       }
       dest->name = NULL;
-      dest->numchildren = dtd->scaffold[src_node].childcnt;
+      dest->numchildren = (unsigned int)dtd->scaffold[src_node].childcnt;
       dest->children = jobDest;
 
       /* Append scaffold indices of children to array */
